@@ -1365,6 +1365,7 @@ def main() -> int:
     parser.add_argument("--skip-bulbapedia", action="store_true", help="Skip optional serial set-list cross-check")
     parser.add_argument("--resume", action="store_true", help="Resume from catalog.sqlite and catalog-progress.json")
     parser.add_argument("--compute-image-hashes", action="store_true", help="Compute perceptual dHash for card artwork (Variante 1, needs network for images)")
+    parser.add_argument("--skip-image-hashes", action="store_true", help="Skip perceptual hash even if --compute-image-hashes is not set (default: try when Pillow is available)")
     args = parser.parse_args()
     output_dir = os.path.abspath(args.output_dir)
     os.makedirs(output_dir, exist_ok=True)
@@ -1414,11 +1415,14 @@ def main() -> int:
             return 2
 
         _normalize_pokemon_name_languages(stage_db)
-        if args.compute_image_hashes:
+        should_hash = args.compute_image_hashes or not args.skip_image_hashes
+        if should_hash:
             try:
                 populate_image_hashes(stage_db)
             except Exception as exc:
-                print(f"Image-hash warning: {exc}")
+                print(f"Image-hash warning: {exc} (image fallback will use OCR only)")
+        else:
+            print("Note: image hashes skipped (--skip-image-hashes); scanner image fallback disabled")
         pre_fill_db = os.path.join(staging_dir, "pre-fill.sqlite")
         shutil.copy2(stage_db, pre_fill_db)
         try:

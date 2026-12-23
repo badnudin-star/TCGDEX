@@ -12,7 +12,7 @@ package com.pokemontcg.sammlung.ui.cards
  */
 internal class ScannerSubmitGate(
     private val numberConfirmations: Int = 2,
-    private val nameConfirmations: Int = 3,
+    private val nameConfirmations: Int = 2,
     private val minNameFingerprintLength: Int = 8
 ) {
     private var lastFingerprint: String? = null
