@@ -143,7 +143,7 @@ def _integer(value: Any, default: int = 0) -> int:
 
 def _sort_number(local_id: str) -> int:
     match = re.search(r"\d+", str(local_id))
-    return int(match.group(0)) if match else 0
+    return int(match.group(0)) if match else 9999
 
 
 def _image_url(value: Any, size: str = "high") -> str | None:

@@ -44,10 +44,10 @@ interface SetDao {
 
 @Dao
 interface CardDao {
-    @Query("SELECT DISTINCT c.* FROM cards c INNER JOIN card_pokemon cp ON c.id = cp.cardId WHERE cp.dexId = :pokedexNumber ORDER BY COALESCE(c.setReleaseDate, '') DESC, c.setName COLLATE NOCASE ASC, c.sortNumber ASC, c.number COLLATE NOCASE ASC")
+    @Query("SELECT DISTINCT c.* FROM cards c INNER JOIN card_pokemon cp ON c.id = cp.cardId WHERE cp.dexId = :pokedexNumber ORDER BY COALESCE(c.setReleaseDate, '') DESC, c.setName COLLATE NOCASE ASC, CASE WHEN c.sortNumber = 0 THEN 9999 ELSE c.sortNumber END ASC, c.number COLLATE NOCASE ASC")
     fun getCardsByPokemon(pokedexNumber: Int): Flow<List<CardEntity>>
 
-    @Query("SELECT DISTINCT c.* FROM cards c INNER JOIN card_pokemon cp ON c.id = cp.cardId WHERE cp.dexId = :pokedexNumber AND c.setId = :setId ORDER BY COALESCE(c.setReleaseDate, '') DESC, c.setName COLLATE NOCASE ASC, c.sortNumber ASC, c.number COLLATE NOCASE ASC")
+    @Query("SELECT DISTINCT c.* FROM cards c INNER JOIN card_pokemon cp ON c.id = cp.cardId WHERE cp.dexId = :pokedexNumber AND c.setId = :setId ORDER BY COALESCE(c.setReleaseDate, '') DESC, c.setName COLLATE NOCASE ASC, CASE WHEN c.sortNumber = 0 THEN 9999 ELSE c.sortNumber END ASC, c.number COLLATE NOCASE ASC")
     fun getCardsByPokemonAndSet(pokedexNumber: Int, setId: String): Flow<List<CardEntity>>
 
     @Query("SELECT DISTINCT c.setId AS setId, c.setName AS setName, COALESCE(c.setReleaseDate, '') AS releaseDate FROM cards c INNER JOIN card_pokemon cp ON c.id = cp.cardId WHERE cp.dexId = :pokedexNumber ORDER BY COALESCE(c.setReleaseDate, '') DESC, c.setName COLLATE NOCASE ASC")
@@ -73,12 +73,12 @@ interface CardDao {
     @Query("SELECT * FROM cards WHERE UPPER(REPLACE(number, ' ', '')) = :normalizedNumber OR (:localNumber IS NOT NULL AND :denominator IS NOT NULL AND INSTR(number,'/')>0 AND CAST(SUBSTR(number,1,INSTR(number,'/')-1) AS INTEGER) = :localNumber AND CAST(SUBSTR(number,INSTR(number,'/')+1) AS INTEGER) = :denominator) OR (:localNumber IS NOT NULL AND TRIM(number) <> '' AND TRIM(number) NOT GLOB '*[^0-9]*' AND CAST(number AS INTEGER) = :localNumber) OR (:setIdPrefix IS NOT NULL AND UPPER(setId) = :setIdPrefix AND (UPPER(REPLACE(number, ' ', '')) = :plainNumber OR (:plainNumberInt IS NOT NULL AND TRIM(number) <> '' AND TRIM(number) NOT GLOB '*[^0-9]*' AND CAST(number AS INTEGER) = :plainNumberInt))) ORDER BY CASE WHEN :denominator IS NOT NULL AND (setCardCountOfficial = :denominator OR setCardCountTotal = :denominator) THEN 0 ELSE 1 END, COALESCE(setReleaseDate, '') DESC, setName COLLATE NOCASE ASC LIMIT 30")
     suspend fun getCardsByNumber(normalizedNumber: String, localNumber: Int?, denominator: Int?, setIdPrefix: String?, plainNumber: String?, plainNumberInt: Int?): List<CardEntity>
 
-    @Query("SELECT * FROM cards WHERE LOWER(name) LIKE '%' || LOWER(:fragment) || '%' OR LOWER(setName) LIKE '%' || LOWER(:fragment) || '%' OR LOWER(COALESCE(setAbbreviation, '')) LIKE '%' || LOWER(:fragment) || '%' ORDER BY COALESCE(setReleaseDate, '') DESC, setName COLLATE NOCASE ASC, sortNumber ASC, number COLLATE NOCASE ASC LIMIT 30")
+    @Query("SELECT * FROM cards WHERE LOWER(name) LIKE '%' || LOWER(:fragment) || '%' OR LOWER(setName) LIKE '%' || LOWER(:fragment) || '%' OR LOWER(COALESCE(setAbbreviation, '')) LIKE '%' || LOWER(:fragment) || '%' ORDER BY COALESCE(setReleaseDate, '') DESC, setName COLLATE NOCASE ASC, CASE WHEN sortNumber = 0 THEN 9999 ELSE sortNumber END ASC, number COLLATE NOCASE ASC LIMIT 30")
     suspend fun getCardsByNameFragment(fragment: String): List<CardEntity>
 
     // Accent-insensitive retry for OCR text without diacritics: the fragment arrives already
     // accent-folded and uppercased, the column side is folded by a bounded REPLACE chain.
-    @Query("SELECT * FROM cards WHERE LOWER(name) LIKE '%' || :foldedFragment || '%' OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(name), 'à', 'a'), 'á', 'a'), 'â', 'a'), 'ã', 'a'), 'ä', 'a'), 'å', 'a'), 'è', 'e'), 'é', 'e'), 'ê', 'e'), 'ë', 'e'), 'ì', 'i'), 'í', 'i'), 'î', 'i'), 'ï', 'i'), 'ò', 'o'), 'ó', 'o'), 'ô', 'o'), 'õ', 'o'), 'ö', 'o'), 'ù', 'u'), 'ú', 'u'), 'û', 'u'), 'ü', 'u'), 'ç', 'c'), 'ñ', 'n'), 'ý', 'y'), 'ÿ', 'y') LIKE '%' || :foldedFragment || '%' OR LOWER(setName) LIKE '%' || :foldedFragment || '%' OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(setName), 'à', 'a'), 'á', 'a'), 'â', 'a'), 'ã', 'a'), 'ä', 'a'), 'å', 'a'), 'è', 'e'), 'é', 'e'), 'ê', 'e'), 'ë', 'e'), 'ì', 'i'), 'í', 'i'), 'î', 'i'), 'ï', 'i'), 'ò', 'o'), 'ó', 'o'), 'ô', 'o'), 'õ', 'o'), 'ö', 'o'), 'ù', 'u'), 'ú', 'u'), 'û', 'u'), 'ü', 'u'), 'ç', 'c'), 'ñ', 'n'), 'ý', 'y'), 'ÿ', 'y') LIKE '%' || :foldedFragment || '%' OR LOWER(COALESCE(setAbbreviation, '')) LIKE '%' || :foldedFragment || '%' ORDER BY COALESCE(setReleaseDate, '') DESC, setName COLLATE NOCASE ASC, sortNumber ASC, number COLLATE NOCASE ASC LIMIT 30")
+    @Query("SELECT * FROM cards WHERE LOWER(name) LIKE '%' || :foldedFragment || '%' OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(name), 'à', 'a'), 'á', 'a'), 'â', 'a'), 'ã', 'a'), 'ä', 'a'), 'å', 'a'), 'è', 'e'), 'é', 'e'), 'ê', 'e'), 'ë', 'e'), 'ì', 'i'), 'í', 'i'), 'î', 'i'), 'ï', 'i'), 'ò', 'o'), 'ó', 'o'), 'ô', 'o'), 'õ', 'o'), 'ö', 'o'), 'ù', 'u'), 'ú', 'u'), 'û', 'u'), 'ü', 'u'), 'ç', 'c'), 'ñ', 'n'), 'ý', 'y'), 'ÿ', 'y') LIKE '%' || :foldedFragment || '%' OR LOWER(setName) LIKE '%' || :foldedFragment || '%' OR REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(LOWER(setName), 'à', 'a'), 'á', 'a'), 'â', 'a'), 'ã', 'a'), 'ä', 'a'), 'å', 'a'), 'è', 'e'), 'é', 'e'), 'ê', 'e'), 'ë', 'e'), 'ì', 'i'), 'í', 'i'), 'î', 'i'), 'ï', 'i'), 'ò', 'o'), 'ó', 'o'), 'ô', 'o'), 'õ', 'o'), 'ö', 'o'), 'ù', 'u'), 'ú', 'u'), 'û', 'u'), 'ü', 'u'), 'ç', 'c'), 'ñ', 'n'), 'ý', 'y'), 'ÿ', 'y') LIKE '%' || :foldedFragment || '%' OR LOWER(COALESCE(setAbbreviation, '')) LIKE '%' || :foldedFragment || '%' ORDER BY COALESCE(setReleaseDate, '') DESC, setName COLLATE NOCASE ASC, CASE WHEN sortNumber = 0 THEN 9999 ELSE sortNumber END ASC, number COLLATE NOCASE ASC LIMIT 30")
     suspend fun getCardsByNameFragmentAccentFolded(foldedFragment: String): List<CardEntity>
 
     @Query("SELECT * FROM cards")
@@ -96,11 +96,11 @@ interface CardDao {
     suspend fun getCardsByIds(cardIds: List<String>): List<CardEntity>
     @Query("SELECT setId, COUNT(*) AS count FROM cards GROUP BY setId")
     suspend fun getCardCountsBySet(): List<SetCardCount>
-    @Query("SELECT * FROM cards WHERE setId = :setId ORDER BY COALESCE(setReleaseDate, '') DESC, setName COLLATE NOCASE ASC, sortNumber ASC, number COLLATE NOCASE ASC")
+    @Query("SELECT * FROM cards WHERE setId = :setId ORDER BY COALESCE(setReleaseDate, '') DESC, setName COLLATE NOCASE ASC, CASE WHEN sortNumber = 0 THEN 9999 ELSE sortNumber END ASC, number COLLATE NOCASE ASC")
     suspend fun getCardsForSetOnce(setId: String): List<CardEntity>
 
     /** All cards of one set as a flow, for the set detail list ordered by card number. */
-    @Query("SELECT * FROM cards WHERE setId = :setId ORDER BY COALESCE(setReleaseDate, '') DESC, setName COLLATE NOCASE ASC, sortNumber ASC, number COLLATE NOCASE ASC")
+    @Query("SELECT * FROM cards WHERE setId = :setId ORDER BY COALESCE(setReleaseDate, '') DESC, setName COLLATE NOCASE ASC, CASE WHEN sortNumber = 0 THEN 9999 ELSE sortNumber END ASC, number COLLATE NOCASE ASC")
     fun getCardsForSet(setId: String): Flow<List<CardEntity>>
 
     /** Distinct language prints per set, so the set list can show which languages exist. */
@@ -147,7 +147,7 @@ interface CardDao {
             "GROUP BY c.id " +
             "ORDER BY CASE WHEN MIN(cp.dexId) IS NULL THEN 1 ELSE 0 END, MIN(cp.dexId) ASC, " +
             "COALESCE(c.setReleaseDate, '') DESC, c.setName COLLATE NOCASE ASC, " +
-            "c.sortNumber ASC, c.number COLLATE NOCASE ASC " +
+            "CASE WHEN c.sortNumber = 0 THEN 9999 ELSE c.sortNumber END ASC, c.number COLLATE NOCASE ASC " +
             "LIMIT :limit"
     )
     fun searchCatalogCardIds(
