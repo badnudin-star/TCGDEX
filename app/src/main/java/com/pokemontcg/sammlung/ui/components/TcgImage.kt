@@ -33,10 +33,8 @@ fun TcgImage(
             contentScale = contentScale,
             placeholder = fallback,
             error = fallback,
-            onState = { state ->
-                isError = state is AsyncImagePainter.State.Error
-                if (state is AsyncImagePainter.State.Success) isError = false
-            }
+            onSuccess = { _: AsyncImagePainter.State.Success -> isError = false },
+            onError = { _: AsyncImagePainter.State.Error -> isError = true }
         )
     }
 }
@@ -60,6 +58,6 @@ fun TcgLogoImage(
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = contentScale,
-        onState = { state -> if (state is AsyncImagePainter.State.Error) failed = true }
+        onError = { _: AsyncImagePainter.State.Error -> failed = true }
     )
 }
