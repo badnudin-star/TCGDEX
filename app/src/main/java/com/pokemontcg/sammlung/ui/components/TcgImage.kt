@@ -41,8 +41,7 @@ fun TcgImage(
 
 /**
  * Set logos and symbols: some catalog variants (mcd prints) point to images that do not
- * exist on the CDN. Instead of the card placeholder - which reads like a broken link
- * icon in the logo spot - a failed image simply disappears.
+ * exist on the CDN. Show a subtle placeholder instead of disappearing completely.
  */
 @Composable
 fun TcgLogoImage(
@@ -52,7 +51,16 @@ fun TcgLogoImage(
     contentScale: ContentScale = ContentScale.Fit
 ) {
     var failed by remember(model) { mutableStateOf(false) }
-    if (failed) return
+    if (failed) {
+        // Keep layout stable – show fallback icon with reduced alpha
+        androidx.compose.material3.Icon(
+            painter = painterResource(R.drawable.ic_card_placeholder),
+            contentDescription = contentDescription,
+            modifier = modifier,
+            tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+        )
+        return
+    }
     AsyncImage(
         model = model,
         contentDescription = contentDescription,

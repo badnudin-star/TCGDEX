@@ -259,6 +259,7 @@ fun CardScannerScreen(
         }
     }
     val density = LocalDensity.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     // The analyzer crop needs the guide frame (300x420dp) in bitmap-view pixels.
     val roiFrameWidthPx = with(density) { 300.dp.toPx() }.roundToInt()
     val roiFrameHeightPx = with(density) { 420.dp.toPx() }.roundToInt()
@@ -273,9 +274,11 @@ fun CardScannerScreen(
                     // identical frames in a row before it triggers a catalog search.
                     if (!cardNumberMatch.isNullOrBlank()) {
                         if (submitGate.submitNumber(cardNumberMatch)) {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                             onCardDetected(cardNumberMatch, rawText, imageHash)
                         }
                     } else if (submitGate.submitNameTokens(extractOcrSearchTokens(rawText, limit = 4))) {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         onCardDetected(null, rawText, imageHash)
                     }
                 },
