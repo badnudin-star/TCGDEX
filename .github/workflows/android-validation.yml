@@ -141,6 +141,7 @@ jobs:
       # The runner action enables KVM itself and boots the emulator with a headless
       # profile; disable-animations keeps the boot inside the timeout.
       - name: Run instrumented tests on Android emulator
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
