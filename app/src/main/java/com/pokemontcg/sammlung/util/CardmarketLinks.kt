@@ -15,13 +15,19 @@ object CardmarketLinks {
 
     private const val SEARCH_URL = "https://www.cardmarket.com/de/Pokemon/Products/Search?searchString="
 
-    /** Search link for a card: the card name plus its set name disambiguates the result list. */
-    fun forCard(cardName: String, setName: String): String {
-        val query = listOf(cardName.trim(), setName.trim())
-            .filter { it.isNotEmpty() }
-            .joinToString(" ")
+    /** Search link for a card: name + set + number disambiguates the result list.
+     *  The number is critical – many reprints share name/set (e.g. Pikachu 025/198 vs 026/198). */
+    fun forCard(cardName: String, setName: String, number: String? = null): String {
+        val parts = mutableListOf<String>()
+        if (cardName.trim().isNotEmpty()) parts.add(cardName.trim())
+        if (!number.isNullOrBlank()) parts.add(number.trim())
+        if (setName.trim().isNotEmpty()) parts.add(setName.trim())
+        val query = parts.joinToString(" ")
         if (query.isEmpty()) return SEARCH_URL
         // URLEncoder encodes spaces as '+', which is the correct form inside a query value.
         return SEARCH_URL + URLEncoder.encode(query, "UTF-8")
     }
+
+    /** Backwards-compatible overload for callers without number. */
+    fun forCard(cardName: String, setName: String): String = forCard(cardName, setName, null)
 }

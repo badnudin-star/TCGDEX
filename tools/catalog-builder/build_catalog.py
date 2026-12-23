@@ -410,6 +410,41 @@ def apply_image_fallbacks(db: sqlite3.Connection) -> dict[str, int]:
                        (new_image, new_large, card_id))
             card_image_updates += 1
 
+    # Phase 2: Asian-exclusive sets have different setIds (e.g. sv2a vs sv01), so raw_id
+    # never matches. For remaining gaps we fall back by card number: an Asian card
+    # "001/071" that has no image can reuse the English card with the same number.
+    # This is intentionally loose (cross-set) – a wrong English artwork is better than
+    # a blank placeholder, and the number is unique enough for 1:1 promos.
+    still_missing = db.execute(
+        "SELECT id, language, number, imageUrl, largeImageUrl FROM cards "
+        "WHERE (imageUrl IS NULL OR imageUrl='' OR largeImageUrl IS NULL OR largeImageUrl='') "
+        "AND language IN ('ja','ko','zh-tw','zh-cn')"
+    ).fetchall()
+    if still_missing:
+        # Index English cards by normalized number (strip spaces, upper)
+        en_by_number: dict[str, list[tuple]] = {}
+        for row in db.execute(
+            "SELECT number, imageUrl, largeImageUrl FROM cards WHERE language='en' "
+            "AND imageUrl IS NOT NULL AND imageUrl<>'' AND largeImageUrl IS NOT NULL AND largeImageUrl<>''"
+        ).fetchall():
+            norm = str(row[0]).replace(" ", "").upper() if row[0] else ""
+            if not norm:
+                continue
+            en_by_number.setdefault(norm, []).append(row)
+        for card_id, language, number, img, large in still_missing:
+            norm = str(number).replace(" ", "").upper() if number else ""
+            if not norm or norm not in en_by_number:
+                continue
+            # Prefer English card with same number; if multiple, take first.
+            best_en = en_by_number[norm][0]
+            new_img = img or best_en[1]
+            new_large = large or best_en[2]
+            if new_img == img and new_large == large:
+                continue
+            db.execute("UPDATE cards SET imageUrl=?, largeImageUrl=? WHERE id=?",
+                       (new_img, new_large, card_id))
+            card_image_updates += 1
+
     set_column_updates = db.execute("""UPDATE cards SET
         setLogoUrl = COALESCE(setLogoUrl, (SELECT logoUrl FROM sets WHERE sets.id = cards.setId)),
         setSymbolUrl = COALESCE(setSymbolUrl, (SELECT symbolUrl FROM sets WHERE sets.id = cards.setId)),
