@@ -34,4 +34,26 @@ class CardmarketLinksTest {
             CardmarketLinks.forCard(" ", "  ")
         )
     }
+
+    @Test
+    fun usesOnlyNumeratorForCardmarketSearch() {
+        assertEquals(
+            "https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=Pikachu+025+Scarlet+%26+Violet",
+            CardmarketLinks.forCard("Pikachu", "Scarlet & Violet", "025/198")
+        )
+        // Prefixed promo keeps prefix, fraction denominator dropped
+        assertEquals(
+            "https://www.cardmarket.com/de/Pokemon/Products/Search?searchString=Pikachu+SWSH123+Scarlet+%26+Violet",
+            CardmarketLinks.forCard("Pikachu", "Scarlet & Violet", "SWSH123/189")
+        )
+    }
+
+    @Test
+    fun cardmarketNumberToken() {
+        assertEquals("025", CardmarketLinks.cardmarketNumberToken("025/198"))
+        assertEquals("TG05", CardmarketLinks.cardmarketNumberToken("TG05/TG30"))
+        assertEquals("001", CardmarketLinks.cardmarketNumberToken("001"))
+        assertEquals(null, CardmarketLinks.cardmarketNumberToken(null))
+        assertEquals(null, CardmarketLinks.cardmarketNumberToken("   "))
+    }
 }
