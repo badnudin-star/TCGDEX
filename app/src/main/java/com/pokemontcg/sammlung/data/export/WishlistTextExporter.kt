@@ -44,7 +44,7 @@ object WishlistTextExporter {
                 if (!wish.notes.isNullOrBlank()) {
                     builder.appendLine("   Notiz: ${wish.notes.trim()}")
                 }
-                builder.appendLine("   Cardmarket: ${CardmarketLinks.forCard(card.name, card.setName)}")
+                builder.appendLine("   Cardmarket: ${CardmarketLinks.forCard(card.name, card.setName, card.number)}")
             }
             builder.appendLine()
         }

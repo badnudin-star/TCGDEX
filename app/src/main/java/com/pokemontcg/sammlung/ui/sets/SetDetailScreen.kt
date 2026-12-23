@@ -47,7 +47,7 @@ fun SetDetailScreen(
 
     enlargedCard?.let { card ->
         CardImageDialog(
-            imageUrl = card.representative.largeImageUrl ?: card.representative.imageUrl,
+            imageUrl = card.bestLargeImageUrl ?: card.bestImageUrl,
             contentDescription = stringResource(
                 R.string.ui_card_image_description,
                 card.representative.name,
@@ -251,7 +251,7 @@ private fun SetCardRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TcgImage(
-                model = representative.imageUrl,
+                model = card.bestImageUrl,
                 contentDescription = stringResource(
                     R.string.ui_card_image_description,
                     representative.name,

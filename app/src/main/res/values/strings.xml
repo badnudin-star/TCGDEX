@@ -471,6 +471,9 @@
 
     <!-- Scanner: scanned cards become the favourite card, with an optional swap -->
     <string name="ui_scanner_added_as_primary">%1$s wurde als Lieblingskarte hinzugefügt.</string>
+    <string name="ui_scanner_debug_info">Debug: Nummer=%1$s | Hash=%2$s</string>
+    <string name="ui_scanner_debug_ocr">OCR: %1$s</string>
+    <string name="ui_scanner_debug_tip">Tipp: Einstellungen → Diagnose prüfen: Katalog-Karten muss &gt;0 sein. Falls 0 → Katalog neu laden. Falls &gt;0 aber alle Scans leer → Wunschliste-Suche \'Pikachu\' testen.</string>
     <string name="ui_scanner_primary_switch_title">Als Lieblingskarte auswählen?</string>
     <string name="ui_scanner_primary_switch_text">%1$s wurde als weitere Karte eingetragen. Soll sie die aktuelle Lieblingskarte %2$s ersetzen? Die ersetzte Karte bleibt als weitere Karte in der Sammlung.</string>
     <string name="ui_scanner_primary_switch_confirm">Ersetzen</string>

@@ -541,7 +541,7 @@ private fun WishlistListTab(
                                     context.startActivity(
                                         Intent(
                                             Intent.ACTION_VIEW,
-                                            Uri.parse(CardmarketLinks.forCard(card.name, card.setName))
+                                            Uri.parse(CardmarketLinks.forCard(card.name, card.setName, card.number))
                                         )
                                     )
                                 },
@@ -821,7 +821,7 @@ private fun WishlistSearchCardRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TcgImage(
-                model = representative.imageUrl,
+                model = card.bestImageUrl,
                 contentDescription = stringResource(
                     R.string.ui_card_image_description,
                     representative.name,

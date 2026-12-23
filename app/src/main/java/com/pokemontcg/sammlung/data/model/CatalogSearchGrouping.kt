@@ -20,9 +20,15 @@ data class MergedCatalogCard(
     val languages: List<String>
         get() = variants.map { it.language.uppercase() }.distinct().sorted()
 
-    /** Catalog ids of all prints, e.g. to check whether one of them is already owned. */
+        /** Catalog ids of all prints, e.g. to check whether one of them is already owned. */
     val variantIds: Set<String>
         get() = variants.map { it.id }.toSet()
+
+    /** Best available image among variants – fixes Asian cards where representative has no image but English variant does. */
+    val bestImageUrl: String?
+        get() = variants.firstOrNull { !it.imageUrl.isNullOrBlank() }?.imageUrl ?: representative.imageUrl
+    val bestLargeImageUrl: String?
+        get() = variants.firstOrNull { !it.largeImageUrl.isNullOrBlank() }?.largeImageUrl ?: representative.largeImageUrl
 
     /**
      * The English print's name, or null when the artwork has no English variant in the

@@ -1,7 +1,9 @@
 package com.pokemontcg.sammlung.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -12,7 +14,7 @@ import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
 import com.pokemontcg.sammlung.R
 
-/** Displays a remote TCG image with a local fallback while loading or when loading fails. */
+/** Displays a remote TCG image with a local fallback while loading or when loading fails. Tap to retry on error. */
 @Composable
 fun TcgImage(
     model: Any?,
@@ -21,14 +23,20 @@ fun TcgImage(
     contentScale: ContentScale = ContentScale.Fit
 ) {
     val fallback = painterResource(R.drawable.ic_card_placeholder)
-    AsyncImage(
-        model = model,
-        contentDescription = contentDescription,
-        modifier = modifier,
-        contentScale = contentScale,
-        placeholder = fallback,
-        error = fallback
-    )
+    var retryKey by remember(model) { mutableStateOf(0) }
+    var isError by remember(model, retryKey) { mutableStateOf(false) }
+    key(retryKey, model) {
+        AsyncImage(
+            model = model,
+            contentDescription = contentDescription,
+            modifier = if (isError) modifier.clickable { retryKey++ } else modifier,
+            contentScale = contentScale,
+            placeholder = fallback,
+            error = fallback,
+            onSuccess = { _: AsyncImagePainter.State.Success -> isError = false },
+            onError = { _: AsyncImagePainter.State.Error -> isError = true }
+        )
+    }
 }
 
 /**
@@ -50,6 +58,6 @@ fun TcgLogoImage(
         contentDescription = contentDescription,
         modifier = modifier,
         contentScale = contentScale,
-        onState = { state -> if (state is AsyncImagePainter.State.Error) failed = true }
+        onError = { _: AsyncImagePainter.State.Error -> failed = true }
     )
 }
