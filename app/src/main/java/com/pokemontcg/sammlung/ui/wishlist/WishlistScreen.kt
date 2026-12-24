@@ -46,6 +46,8 @@ import com.pokemontcg.sammlung.data.model.PokemonCardGroup
 import com.pokemontcg.sammlung.data.model.GenerationModel
 import com.pokemontcg.sammlung.data.model.RarityGrouper
 import com.pokemontcg.sammlung.data.model.RarityGroupLocalization
+import com.pokemontcg.sammlung.data.export.WishlistCsvExporter
+import com.pokemontcg.sammlung.data.export.WishlistJsonExporter
 import com.pokemontcg.sammlung.data.export.WishlistTextExporter
 import com.pokemontcg.sammlung.ui.components.CardImageDialog
 import com.pokemontcg.sammlung.ui.components.TcgImage
@@ -114,32 +116,35 @@ fun WishlistScreen(
         sortWishlist(uiState.wishlist, uiState.cardMap, currentSort)
     }
 
-    /** The plain-text export always reflects the list exactly as the user currently sees it. */
     fun buildExportText(): String {
         val dateText = SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY).format(Date())
-        return WishlistTextExporter.buildText(
-            wishlist = sortedList,
-            cardsById = uiState.cardMap,
-            headerDateText = dateText,
-            noPriceText = context.getString(R.string.price_no_price_short)
-        )
+        return WishlistTextExporter.buildText(sortedList, uiState.cardMap, dateText, context.getString(R.string.price_no_price_short))
     }
+    fun buildExportJson(): String {
+        val iso = SimpleDateFormat("yyyy-MM-dd", Locale.GERMANY).format(Date())
+        return WishlistJsonExporter.buildJson(sortedList, uiState.cardMap, iso)
+    }
+    fun buildExportCsv(): String = WishlistCsvExporter.buildCsv(sortedList, uiState.cardMap)
 
-    val saveTxtLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/plain")
-    ) { uri ->
+    val saveTxtLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val saved = runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { output ->
-                    output.write(buildExportText().toByteArray(Charsets.UTF_8))
-                } != null
-            }.getOrDefault(false)
-            snackbarHostState.showSnackbar(
-                context.getString(
-                    if (saved) R.string.wishlist_export_saved else R.string.wishlist_export_failed
-                )
-            )
+            val saved = runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(buildExportText().toByteArray(Charsets.UTF_8)) } != null }.getOrDefault(false)
+            snackbarHostState.showSnackbar(context.getString(if (saved) R.string.wishlist_export_saved else R.string.wishlist_export_failed))
+        }
+    }
+    val saveJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(buildExportJson().toByteArray(Charsets.UTF_8)) } != null }.getOrDefault(false)
+            snackbarHostState.showSnackbar(context.getString(if (saved) R.string.wishlist_export_saved else R.string.wishlist_export_failed))
+        }
+    }
+    val saveCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val saved = runCatching { context.contentResolver.openOutputStream(uri)?.use { it.write(buildExportCsv().toByteArray(Charsets.UTF_8)) } != null }.getOrDefault(false)
+            snackbarHostState.showSnackbar(context.getString(if (saved) R.string.wishlist_export_saved else R.string.wishlist_export_failed))
         }
     }
 
@@ -315,11 +320,21 @@ fun WishlistScreen(
                                             }
                                         }
                                     )
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.wishlist_export_share)) }, onClick = { showShareMenu = false; shareWishlistText() })
                                     DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.wishlist_export_share)) },
+                                        text = { Text(stringResource(R.string.wishlist_export_save_json)) },
                                         onClick = {
                                             showShareMenu = false
-                                            shareWishlistText()
+                                            if (sortedList.isEmpty()) scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.wishlist_export_empty)) }
+                                            else saveJsonLauncher.launch("wunschliste-${SimpleDateFormat("yyyyMMdd", Locale.GERMANY).format(Date())}.json")
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.wishlist_export_save_csv)) },
+                                        onClick = {
+                                            showShareMenu = false
+                                            if (sortedList.isEmpty()) scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.wishlist_export_empty)) }
+                                            else saveCsvLauncher.launch("wunschliste-${SimpleDateFormat("yyyyMMdd", Locale.GERMANY).format(Date())}.csv")
                                         }
                                     )
                                 }

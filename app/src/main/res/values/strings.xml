@@ -304,6 +304,8 @@
     <string name="wishlist_cardmarket_open">Cardmarket</string>
     <string name="wishlist_icon_share">Wunschliste exportieren oder teilen</string>
     <string name="wishlist_export_save_txt">Als Textdatei speichern</string>
+    <string name="wishlist_export_save_json">Als JSON speichern</string>
+    <string name="wishlist_export_save_csv">Als CSV speichern</string>
     <string name="wishlist_export_share">Teilen (z. B. WhatsApp)</string>
     <string name="wishlist_export_saved">Wunschliste als Textdatei gespeichert.</string>
     <string name="wishlist_export_failed">Wunschliste konnte nicht exportiert werden.</string>
