@@ -555,5 +555,6 @@
     <string name="settings_english_names">Englische Kartennamen anzeigen</string>
     <string name="settings_english_names_desc">Blendet den englischen Namen zusätzlich ein – nützlich für internationales Tauschen. Asiatische Drucke haben keinen englischen Gegenpart im Katalog.</string>
     <string name="ui_english_name_hint">EN: %1$s</string>
+    <string name="ui_scanner_picker_entry">#%1$d %2$s</string>
 
 </resources>
