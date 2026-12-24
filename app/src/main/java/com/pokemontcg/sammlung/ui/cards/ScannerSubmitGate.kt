@@ -13,11 +13,13 @@ package com.pokemontcg.sammlung.ui.cards
 internal class ScannerSubmitGate(
     private val numberConfirmations: Int = 2,
     private val nameConfirmations: Int = 2,
-    private val minNameFingerprintLength: Int = 8
+    private val minNameFingerprintLength: Int = 8,
+    private val staleTimeoutMs: Long = 3000L
 ) {
     private var lastFingerprint: String? = null
     private var lastSubmitted: String? = null
     private var confirmationCount = 0
+    private var lastSubmitMs: Long = 0L
 
     /** Returns true exactly once per stable card-number fingerprint. */
     @Synchronized
@@ -52,7 +54,10 @@ internal class ScannerSubmitGate(
     }
 
     private fun submit(fingerprint: String, requiredConfirmations: Int): Boolean {
-        if (fingerprint == lastSubmitted) return false
+        val now = System.currentTimeMillis()
+        // Stale submission guard: if the last successful submit was > timeout ago,
+        // allow re-submitting the same fingerprint (user still pointing at same card)
+        if (fingerprint == lastSubmitted && now - lastSubmitMs < staleTimeoutMs) return false
         if (fingerprint == lastFingerprint) {
             confirmationCount++
         } else {
@@ -61,6 +66,7 @@ internal class ScannerSubmitGate(
         }
         if (confirmationCount >= requiredConfirmations) {
             lastSubmitted = fingerprint
+            lastSubmitMs = now
             return true
         }
         return false
