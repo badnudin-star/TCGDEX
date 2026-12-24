@@ -541,7 +541,7 @@ private fun WishlistListTab(
                                     context.startActivity(
                                         Intent(
                                             Intent.ACTION_VIEW,
-                                            Uri.parse(CardmarketLinks.forCard(card.name, card.setName, card.number))
+                                            Uri.parse(CardmarketLinks.forCard(card.name, card.setName, card.number, card.setAbbreviation))
                                         )
                                     )
                                 },
