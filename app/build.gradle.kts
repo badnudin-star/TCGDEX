@@ -31,8 +31,8 @@ android {
         applicationId = "com.pokemontcg.sammlung"
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
-        versionName = "2.1.1"
+        versionCode = 18
+        versionName = "2.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField(
