@@ -12,6 +12,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.pokemontcg.sammlung.R
 import com.pokemontcg.sammlung.ui.components.NotificationPermissionHandler
@@ -73,7 +75,7 @@ fun MainScreen(
                         MainTab.PRICE_DEVELOPMENT -> stringResource(R.string.ui_preisentwicklung_552ac6)
                         MainTab.SETS -> stringResource(R.string.ui_set_fortschritt_601613)
                     }
-                    Text(tabTitle, modifier = androidx.compose.ui.Modifier.semantics { heading() })
+                    Text(tabTitle, modifier = Modifier.semantics { heading() })
                 },
                 actions = {
                     IconButton(onClick = { isSearchExpanded = !isSearchExpanded }) {
