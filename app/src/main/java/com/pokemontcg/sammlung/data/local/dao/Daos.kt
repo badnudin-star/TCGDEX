@@ -140,7 +140,9 @@ interface CardDao {
             "LEFT JOIN card_pokemon cp ON c.id = cp.cardId " +
             "WHERE (:hasRarityFilter = 0 OR c.rarity IN (:rarities)) " +
             "AND (:maxPrice IS NULL OR (c.marketPrice IS NOT NULL AND c.marketPrice <= :maxPrice)) " +
-            "AND (:query = '' OR c.rowid IN (SELECT docid FROM cards_fts WHERE cards_fts MATCH (:query || '*')) " +
+            "AND (:query = '' OR LOWER(c.name) LIKE '%' || LOWER(:query) || '%' " +
+            "OR LOWER(c.setName) LIKE '%' || LOWER(:query) || '%' " +
+            "OR LOWER(COALESCE(c.setAbbreviation, '')) LIKE '%' || LOWER(:query) || '%' " +
             "OR LOWER(c.number) LIKE '%' || LOWER(:query) || '%') " +
             "GROUP BY c.id " +
             "ORDER BY CASE WHEN MIN(cp.dexId) IS NULL THEN 1 ELSE 0 END, MIN(cp.dexId) ASC, " +
