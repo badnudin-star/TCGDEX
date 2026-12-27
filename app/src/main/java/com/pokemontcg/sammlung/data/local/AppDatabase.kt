@@ -22,7 +22,7 @@ import com.pokemontcg.sammlung.data.local.entities.*
         PokemonNameEntity::class,
         SyncCheckpointEntity::class,
     ],
-    version = 20,
+    version = 21,
     exportSchema = true
 )
 @TypeConverters(CardCategoryConverter::class)
@@ -330,6 +330,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
+                db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+            }
+        }
+
         /** The exact migration chain used by production and instrumentation tests. */
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_6_7,
@@ -345,7 +352,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_16_17,
             MIGRATION_17_18,
             MIGRATION_18_19,
-            MIGRATION_19_20
+            MIGRATION_19_20,
+            MIGRATION_20_21
         )
 
         @Volatile private var INSTANCE: AppDatabase? = null
