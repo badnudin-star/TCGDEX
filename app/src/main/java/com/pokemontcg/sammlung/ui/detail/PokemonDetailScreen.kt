@@ -38,7 +38,6 @@ import com.pokemontcg.sammlung.data.local.user.CardGrading
 import com.pokemontcg.sammlung.data.local.entities.PokemonEntity
 import com.pokemontcg.sammlung.data.local.user.UserCardEntityV2
 import com.pokemontcg.sammlung.ui.cards.CardCategoryDialog
-import com.pokemontcg.sammlung.ui.cards.CardSelectionDialog
 import com.pokemontcg.sammlung.ui.cards.PrimaryCardSelectionDialog
 import com.pokemontcg.sammlung.ui.cards.SecondaryCardDialog
 import com.pokemontcg.sammlung.util.PriceFormatter
@@ -129,7 +128,7 @@ fun PokemonDetailScreen(
     }
 
     selectedCardForEdit?.let { (card, uc) ->
-        CardSelectionDialog(
+        CardDetailBottomSheet(
             card = card,
             isPrimary = uc.isPrimary,
             category = uc.category,
@@ -140,24 +139,13 @@ fun PokemonDetailScreen(
             initialGrading = CardGrading(uc.gradingCompany, uc.grade, uc.certNumber),
             onPrimaryChange = { isPrimary ->
                 if (isPrimary) {
-                    val category = CardCategory.entries.firstOrNull { it.name == pendingCategory }
-                        ?: CardCategory.NONE
+                    val category = CardCategory.entries.firstOrNull { it.name == pendingCategory } ?: CardCategory.NONE
                     onSelectPrimary(card, category)
-                } else {
-                    onRemovePrimary()
-                }
+                } else onRemovePrimary()
             },
-            onCategoryChange = { selectedCategory -> pendingCategory = selectedCategory },
+            onCategoryChange = { pendingCategory = it },
             onDetailsChange = { quantity, condition, language, notes, grading ->
-                onUpdateCardDetails(
-                    uc.id,
-                    quantity,
-                    condition,
-                    language,
-                    notes,
-                    pendingCategory,
-                    grading
-                )
+                onUpdateCardDetails(uc.id, quantity, condition, language, notes, pendingCategory, grading)
             },
             onConfirm = { selectedCardForEdit = null },
             onDismiss = { selectedCardForEdit = null }
