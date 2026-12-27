@@ -334,6 +334,39 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
                 db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_insert AFTER INSERT ON cards BEGIN " +
+                        "INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_delete AFTER DELETE ON cards BEGIN " +
+                        "INSERT INTO cards_fts(cards_fts) VALUES('delete', old.rowid); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_update AFTER UPDATE ON cards BEGIN " +
+                        "INSERT INTO cards_fts(cards_fts) VALUES('delete', old.rowid); " +
+                        "INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+            }
+        }
+
+        private val FTS_CALLBACK = object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
+                db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_insert AFTER INSERT ON cards BEGIN " +
+                        "INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_delete AFTER DELETE ON cards BEGIN " +
+                        "INSERT INTO cards_fts(cards_fts) VALUES('delete', old.rowid); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_update AFTER UPDATE ON cards BEGIN " +
+                        "INSERT INTO cards_fts(cards_fts) VALUES('delete', old.rowid); " +
+                        "INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
             }
         }
 
@@ -366,6 +399,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "tcg_sammlung_database"
                 )
                     .addMigrations(*ALL_MIGRATIONS)
+                    .addCallback(FTS_CALLBACK)
 
                 val instance = builder.build()
                 INSTANCE = instance

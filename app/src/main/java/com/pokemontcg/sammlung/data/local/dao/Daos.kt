@@ -138,10 +138,9 @@ interface CardDao {
     @Query(
         "SELECT c.id AS cardId, MIN(cp.dexId) AS dexId FROM cards c " +
             "LEFT JOIN card_pokemon cp ON c.id = cp.cardId " +
-            "LEFT JOIN cards_fts fts ON fts.docid = c.rowid " +
             "WHERE (:hasRarityFilter = 0 OR c.rarity IN (:rarities)) " +
             "AND (:maxPrice IS NULL OR (c.marketPrice IS NOT NULL AND c.marketPrice <= :maxPrice)) " +
-            "AND (:query = '' OR fts MATCH :query || '*' " +
+            "AND (:query = '' OR c.rowid IN (SELECT docid FROM cards_fts WHERE cards_fts MATCH :query || '*') " +
             "OR LOWER(c.number) LIKE '%' || LOWER(:query) || '%') " +
             "GROUP BY c.id " +
             "ORDER BY CASE WHEN MIN(cp.dexId) IS NULL THEN 1 ELSE 0 END, MIN(cp.dexId) ASC, " +
