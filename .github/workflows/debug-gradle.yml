@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  issues: write
 jobs:
   debug:
     runs-on: ubuntu-latest
@@ -20,20 +21,23 @@ jobs:
       - name: Run unit tests with log capture
         run: |
           set +e
-          ./gradlew --console=plain testDebugUnitTest 2>&1 | tee /tmp/gradle-debug.log
+          ./gradlew --console=plain testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease 2>&1 | tee /tmp/gradle-debug.log
           echo "EXIT:$?" >> /tmp/gradle-debug.log
           grep -E '^e: |error:|FAIL|Execution failed|> Task .* FAILED' /tmp/gradle-debug.log | head -n 100 || true
           exit 0
-      - name: Push log to branch
+      - name: Push log as issue comment
         if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p debug-logs
-          cp /tmp/gradle-debug.log debug-logs/run-${{ github.run_number }}-unit.log || echo "no log" > debug-logs/run-${{ github.run_number }}-unit.log
-          git config user.email "debug@ci"
-          git config user.name "Debug CI"
-          git add debug-logs/run-${{ github.run_number }}-unit.log || true
-          git commit -m "debug: gradle unit log ${{ github.run_number }}" || echo "nothing to commit"
-          git push origin HEAD:arena/e3d24a0f-tcgdex || echo "push failed"
+          LOG=$(cat /tmp/gradle-debug.log | tail -n 200 | head -c 50000)
+          echo "$LOG" > /tmp/log_excerpt.txt
+          # Create issue with log excerpt (allowed via api.github.com)
+          gh api repos/badnudin-star/TCGDEX/issues --method POST -f title="Debug Gradle ${{ github.run_number }}" -f body="$(cat /tmp/log_excerpt.txt)" || echo "issue create failed"
+          # Also post as check run annotation via ::error::
+          echo "::group::Gradle log excerpt"
+          cat /tmp/log_excerpt.txt
+          echo "::endgroup::"
       - name: Upload Gradle log
         if: always()
         uses: actions/upload-artifact@v7
