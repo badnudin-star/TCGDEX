@@ -361,7 +361,7 @@ fun CardSelectionDialog(
     )
 }
 
-private fun gradingLabel(company: String?): Int = when (company) {
+internal fun gradingLabel(company: String?): Int = when (company) {
     GradingCompany.PSA.name -> R.string.ui_grading_psa
     GradingCompany.CGC.name -> R.string.ui_grading_cgc
     GradingCompany.BGS.name -> R.string.ui_grading_bgs
