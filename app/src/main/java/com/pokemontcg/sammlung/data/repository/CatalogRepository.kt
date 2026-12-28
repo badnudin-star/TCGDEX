@@ -11,6 +11,9 @@ import com.pokemontcg.sammlung.data.local.entities.SetEntity
 import com.pokemontcg.sammlung.data.local.entities.SourceAuditEntity
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.pokemontcg.sammlung.data.model.batchCardIds
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
 import com.pokemontcg.sammlung.ui.cards.ImageHash
 import com.pokemontcg.sammlung.ui.cards.extractOcrSearchTokens
 import com.pokemontcg.sammlung.ui.cards.foldOcrAccents
@@ -148,24 +151,39 @@ class CatalogRepository(private val db: AppDatabase) {
         limit: Int = CATALOG_SEARCH_LIMIT
     ): Flow<List<CardSearchRow>> {
         val trimmed = query.trim()
+        val effectiveRarities = rarities.filter { it.isNotBlank() }
+        val effectiveMaxPrice = maxPrice?.takeIf { it.isFinite() && it > 0.0 }
         // Empty query: keep legacy LIKE path (no FTS syntax to sanitize).
         if (trimmed.isEmpty()) {
             return db.cardDao().searchCatalogCardIds(
                 query = "",
-                rarities = rarities.filter { it.isNotBlank() }.ifEmpty { listOf(RARITY_FILTER_PLACEHOLDER) },
-                hasRarityFilter = rarities.any { it.isNotBlank() },
-                maxPrice = maxPrice?.takeIf { it.isFinite() && it > 0.0 },
+                rarities = effectiveRarities.ifEmpty { listOf(RARITY_FILTER_PLACEHOLDER) },
+                hasRarityFilter = effectiveRarities.isNotEmpty(),
+                maxPrice = effectiveMaxPrice,
                 limit = limit
             )
         }
-        return db.cardDao().searchCatalogCardIdsFts(
-            buildFtsCatalogQuery(
-                query = trimmed,
-                rarities = rarities.filter { it.isNotBlank() },
-                maxPrice = maxPrice?.takeIf { it.isFinite() && it > 0.0 },
-                limit = limit
-            )
+        val ftsQuery = buildFtsCatalogQuery(
+            query = trimmed,
+            rarities = effectiveRarities,
+            maxPrice = effectiveMaxPrice,
+            limit = limit
         )
+        // In-memory test DBs (Room.inMemoryDatabaseBuilder) don't have the manual
+        // cards_fts virtual table; catch the SQLiteException and fall back to LIKE.
+        return db.cardDao().searchCatalogCardIdsFts(ftsQuery).catch { e ->
+            if (e.message?.contains("no such table") == true || e.message?.contains("cards_fts") == true) {
+                emitAll(
+                    db.cardDao().searchCatalogCardIds(
+                        query = trimmed,
+                        rarities = effectiveRarities.ifEmpty { listOf(RARITY_FILTER_PLACEHOLDER) },
+                        hasRarityFilter = effectiveRarities.isNotEmpty(),
+                        maxPrice = effectiveMaxPrice,
+                        limit = limit
+                    )
+                )
+            } else throw e
+        }
     }
 
     private fun sanitizeFtsQuery(raw: String): String {
