@@ -4,7 +4,7 @@ on:
     branches: [arena/e3d24a0f-tcgdex]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   debug:
     runs-on: ubuntu-latest
@@ -24,6 +24,16 @@ jobs:
           echo "EXIT:$?" >> /tmp/gradle-debug.log
           grep -E '^e: |error:|FAIL|Execution failed|> Task .* FAILED' /tmp/gradle-debug.log | head -n 100 || true
           exit 0
+      - name: Push log to branch
+        if: always()
+        run: |
+          mkdir -p debug-logs
+          cp /tmp/gradle-debug.log debug-logs/run-${{ github.run_number }}-unit.log || echo "no log" > debug-logs/run-${{ github.run_number }}-unit.log
+          git config user.email "debug@ci"
+          git config user.name "Debug CI"
+          git add debug-logs/run-${{ github.run_number }}-unit.log || true
+          git commit -m "debug: gradle unit log ${{ github.run_number }}" || echo "nothing to commit"
+          git push origin HEAD:arena/e3d24a0f-tcgdex || echo "push failed"
       - name: Upload Gradle log
         if: always()
         uses: actions/upload-artifact@v7
