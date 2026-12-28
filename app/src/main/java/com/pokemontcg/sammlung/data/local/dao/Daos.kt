@@ -1,6 +1,7 @@
 package com.pokemontcg.sammlung.data.local.dao
 
 import androidx.room.*
+import androidx.sqlite.db.SupportSQLiteQuery
 import com.pokemontcg.sammlung.data.local.entities.*
 import kotlinx.coroutines.flow.Flow
 
@@ -157,6 +158,9 @@ interface CardDao {
         maxPrice: Double?,
         limit: Int
     ): Flow<List<CardSearchRow>>
+
+    @RawQuery(observedEntities = [CardEntity::class, CardPokemonEntity::class])
+    fun searchCatalogCardIdsFts(query: SupportSQLiteQuery): Flow<List<CardSearchRow>>
 }
 
 @Dao

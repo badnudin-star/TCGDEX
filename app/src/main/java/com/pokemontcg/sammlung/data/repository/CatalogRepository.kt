@@ -9,6 +9,7 @@ import com.pokemontcg.sammlung.data.local.entities.PokemonEntity
 import com.pokemontcg.sammlung.data.local.entities.PokemonNameEntity
 import com.pokemontcg.sammlung.data.local.entities.SetEntity
 import com.pokemontcg.sammlung.data.local.entities.SourceAuditEntity
+import androidx.sqlite.db.SimpleSQLiteQuery
 import com.pokemontcg.sammlung.data.model.batchCardIds
 import com.pokemontcg.sammlung.ui.cards.ImageHash
 import com.pokemontcg.sammlung.ui.cards.extractOcrSearchTokens
@@ -145,15 +146,80 @@ class CatalogRepository(private val db: AppDatabase) {
         rarities: Set<String>,
         maxPrice: Double?,
         limit: Int = CATALOG_SEARCH_LIMIT
-    ): Flow<List<CardSearchRow>> = db.cardDao().searchCatalogCardIds(
-        query = query.trim(),
-        // Room expands an empty list to "IN ()", which SQLite rejects, so the clause is
-        // switched off through hasRarityFilter and bound to a placeholder instead.
-        rarities = rarities.filter { it.isNotBlank() }.ifEmpty { listOf(RARITY_FILTER_PLACEHOLDER) },
-        hasRarityFilter = rarities.any { it.isNotBlank() },
-        maxPrice = maxPrice?.takeIf { it.isFinite() && it > 0.0 },
-        limit = limit
-    )
+    ): Flow<List<CardSearchRow>> {
+        val trimmed = query.trim()
+        // Empty query: keep legacy LIKE path (no FTS syntax to sanitize).
+        if (trimmed.isEmpty()) {
+            return db.cardDao().searchCatalogCardIds(
+                query = "",
+                rarities = rarities.filter { it.isNotBlank() }.ifEmpty { listOf(RARITY_FILTER_PLACEHOLDER) },
+                hasRarityFilter = rarities.any { it.isNotBlank() },
+                maxPrice = maxPrice?.takeIf { it.isFinite() && it > 0.0 },
+                limit = limit
+            )
+        }
+        return db.cardDao().searchCatalogCardIdsFts(
+            buildFtsCatalogQuery(
+                query = trimmed,
+                rarities = rarities.filter { it.isNotBlank() },
+                maxPrice = maxPrice?.takeIf { it.isFinite() && it > 0.0 },
+                limit = limit
+            )
+        )
+    }
+
+    private fun sanitizeFtsQuery(raw: String): String {
+        if (raw.isBlank()) return ""
+        // Keep Unicode letters/digits; replace everything else with space to avoid FTS syntax errors
+        // (quotes, hyphens, slashes, ampersands etc. break MATCH).
+        val cleaned = raw.replace(Regex("[^\\p{L}0-9]+"), " ").trim()
+        if (cleaned.isEmpty()) return ""
+        val tokens = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (tokens.isEmpty()) return ""
+        // Prefix search on the last token ("charizard 4*" -> charizard AND 4*)
+        return tokens.joinToString(" ") + "*"
+    }
+
+    private fun buildFtsCatalogQuery(
+        query: String,
+        rarities: List<String>,
+        maxPrice: Double?,
+        limit: Int
+    ): SimpleSQLiteQuery {
+        val ftsQuery = sanitizeFtsQuery(query)
+        val sql = StringBuilder()
+        sql.append("SELECT c.id AS cardId, MIN(cp.dexId) AS dexId FROM cards c ")
+        sql.append("LEFT JOIN card_pokemon cp ON c.id = cp.cardId WHERE ")
+        val args = mutableListOf<Any?>()
+        if (rarities.isNotEmpty()) {
+            sql.append("c.rarity IN (")
+            sql.append(rarities.joinToString(",") { "?" })
+            sql.append(") AND ")
+            args.addAll(rarities)
+        }
+        if (maxPrice != null) {
+            sql.append("c.marketPrice IS NOT NULL AND c.marketPrice <= ? AND ")
+            args.add(maxPrice)
+        }
+        // FTS prefix + number fallback; guard empty ftsQuery (e.g. query was only punctuation)
+        if (ftsQuery.isNotEmpty()) {
+            sql.append("(? = '' OR c.rowid IN (SELECT docid FROM cards_fts WHERE cards_fts MATCH ?) OR LOWER(c.number) LIKE '%' || LOWER(?) || '%') ")
+            args.add(query)
+            args.add(ftsQuery)
+            args.add(query)
+        } else {
+            sql.append("(? = '' OR LOWER(c.number) LIKE '%' || LOWER(?) || '%') ")
+            args.add(query)
+            args.add(query)
+        }
+        sql.append("GROUP BY c.id ")
+        sql.append("ORDER BY CASE WHEN MIN(cp.dexId) IS NULL THEN 1 ELSE 0 END, MIN(cp.dexId) ASC, ")
+        sql.append("COALESCE(c.setReleaseDate, '') DESC, c.setName COLLATE NOCASE ASC, ")
+        sql.append("CASE WHEN c.sortNumber = 0 THEN 9999 ELSE c.sortNumber END ASC, c.number COLLATE NOCASE ASC ")
+        sql.append("LIMIT ?")
+        args.add(limit)
+        return SimpleSQLiteQuery(sql.toString(), args.toTypedArray())
+    }
 
     // ---- Image-hash fallback (Variante 1) ----
 
