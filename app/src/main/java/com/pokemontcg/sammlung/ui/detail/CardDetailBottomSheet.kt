@@ -42,7 +42,7 @@ fun CardDetailBottomSheet(
     initialGrading: CardGrading,
     onPrimaryChange: (Boolean) -> Unit,
     onCategoryChange: (String) -> Unit,
-    onDetailsChange: (quantity: Int, condition: String?, language: String, notes: String?, grading: CardGrading) -> Unit,
+    onDetailsChange: (quantity: Int, condition: String?, language: String, notes: String?, grading: CardGrading, category: String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -134,7 +134,7 @@ fun CardDetailBottomSheet(
             FilterChip(selected = primary, onClick = { primary = !primary; onPrimaryChange(primary) }, label = { Text(stringResource(R.string.ui_prim_rkarte_845a5e)) })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ui_abbrechen_07af7c)) }
-                Button(onClick = { onDetailsChange(quantity, condition, language, notes.ifBlank { null }, CardGrading(gradingCompany.ifBlank { null }, grade.ifBlank { null }, certNumber.ifBlank { null })); onConfirm() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ui_speichern_70b73b)) }
+                Button(onClick = { onDetailsChange(quantity, condition, language, notes.ifBlank { null }, CardGrading(gradingCompany.ifBlank { null }, grade.ifBlank { null }, certNumber.ifBlank { null }), selectedCategory); onConfirm() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.ui_speichern_70b73b)) }
             }
             Spacer(Modifier.height(12.dp))
         }

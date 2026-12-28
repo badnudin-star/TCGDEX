@@ -194,8 +194,9 @@ class CatalogRepository(private val db: AppDatabase) {
         if (cleaned.isEmpty()) return ""
         val tokens = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
         if (tokens.isEmpty()) return ""
-        // Prefix search on the last token ("charizard 4*" -> charizard AND 4*)
-        return tokens.joinToString(" ") + "*"
+        // Prefix search on every token ("charizard 4*" -> charizard* AND 4*) so partial
+        // typing on any word still matches (e.g. "chariz" -> chariz*).
+        return tokens.joinToString(" ") { "$it*" }
     }
 
     private fun buildFtsCatalogQuery(

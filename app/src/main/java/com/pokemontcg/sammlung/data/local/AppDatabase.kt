@@ -22,7 +22,7 @@ import com.pokemontcg.sammlung.data.local.entities.*
         PokemonNameEntity::class,
         SyncCheckpointEntity::class,
     ],
-    version = 21,
+    version = 22,
     exportSchema = true
 )
 @TypeConverters(CardCategoryConverter::class)
@@ -334,18 +334,48 @@ abstract class AppDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
                 db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+                // Use DELETE FROM pattern (Room's room_fts_content_sync pattern) – the
+                // previous INSERT INTO ... VALUES('delete', old.rowid) had wrong column count
+                // (1 column, 2 values) and crashed on DELETE with \"2 values for 1 columns\".
                 db.execSQL(
-                    "CREATE TRIGGER IF NOT EXISTS cards_fts_insert AFTER INSERT ON cards BEGIN " +
-                        "INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_delete BEFORE DELETE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
                 )
                 db.execSQL(
-                    "CREATE TRIGGER IF NOT EXISTS cards_fts_delete AFTER DELETE ON cards BEGIN " +
-                        "INSERT INTO cards_fts(cards_fts) VALUES('delete', old.rowid); END"
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_update BEFORE UPDATE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
                 )
                 db.execSQL(
-                    "CREATE TRIGGER IF NOT EXISTS cards_fts_update AFTER UPDATE ON cards BEGIN " +
-                        "INSERT INTO cards_fts(cards_fts) VALUES('delete', old.rowid); " +
-                        "INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_update AFTER UPDATE ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_insert AFTER INSERT ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+            }
+        }
+
+        val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Repair buggy triggers from 20->21: drop old names + any new names, recreate.
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_insert")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_delete")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_update")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_before_delete")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_before_update")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_after_update")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_after_insert")
+                db.execSQL("DROP TABLE IF EXISTS cards_fts")
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
+                db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_delete BEFORE DELETE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_update BEFORE UPDATE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_update AFTER UPDATE ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_insert AFTER INSERT ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
                 )
             }
         }
@@ -355,17 +385,16 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
                 db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
                 db.execSQL(
-                    "CREATE TRIGGER IF NOT EXISTS cards_fts_insert AFTER INSERT ON cards BEGIN " +
-                        "INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_delete BEFORE DELETE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
                 )
                 db.execSQL(
-                    "CREATE TRIGGER IF NOT EXISTS cards_fts_delete AFTER DELETE ON cards BEGIN " +
-                        "INSERT INTO cards_fts(cards_fts) VALUES('delete', old.rowid); END"
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_update BEFORE UPDATE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
                 )
                 db.execSQL(
-                    "CREATE TRIGGER IF NOT EXISTS cards_fts_update AFTER UPDATE ON cards BEGIN " +
-                        "INSERT INTO cards_fts(cards_fts) VALUES('delete', old.rowid); " +
-                        "INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_update AFTER UPDATE ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_insert AFTER INSERT ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
                 )
             }
         }
@@ -386,7 +415,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_17_18,
             MIGRATION_18_19,
             MIGRATION_19_20,
-            MIGRATION_20_21
+            MIGRATION_20_21,
+            MIGRATION_21_22
         )
 
         @Volatile private var INSTANCE: AppDatabase? = null

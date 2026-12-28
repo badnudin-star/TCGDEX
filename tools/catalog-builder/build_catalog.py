@@ -24,7 +24,20 @@ from typing import Any, Callable
 import requests
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-SCHEMA_JSON_PATH = os.path.join(ROOT, "app/schemas/com.pokemontcg.sammlung.data.local.AppDatabase/20.json")
+# Default schema is the newest committed Room schema – allows `python build_catalog.py`
+# without passing --schema explicitly even after a version bump.
+SCHEMA_DIR = os.path.join(ROOT, "app/schemas/com.pokemontcg.sammlung.data.local.AppDatabase")
+def _newest_schema_path(schema_dir: str = SCHEMA_DIR) -> str:
+    candidates = []
+    for name in os.listdir(schema_dir):
+        if name.endswith(".json") and name[:-5].isdigit():
+            candidates.append((int(name[:-5]), os.path.join(schema_dir, name)))
+    if not candidates:
+        raise FileNotFoundError(f"No Room schema JSON found in {schema_dir}")
+    candidates.sort()
+    return candidates[-1][1]
+
+SCHEMA_JSON_PATH = _newest_schema_path()
 OUTPUT_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_DB_PATH = os.path.join(OUTPUT_DIR, "catalog.sqlite")
 OUTPUT_MANIFEST_PATH = os.path.join(OUTPUT_DIR, "manifest.json")

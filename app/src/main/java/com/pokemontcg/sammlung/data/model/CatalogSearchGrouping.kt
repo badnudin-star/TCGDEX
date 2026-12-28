@@ -20,7 +20,7 @@ data class MergedCatalogCard(
     val languages: List<String>
         get() = variants.map { it.language.uppercase() }.distinct().sorted()
 
-        /** Catalog ids of all prints, e.g. to check whether one of them is already owned. */
+    /** Catalog ids of all prints, e.g. to check whether one of them is already owned. */
     val variantIds: Set<String>
         get() = variants.map { it.id }.toSet()
 

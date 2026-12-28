@@ -67,12 +67,10 @@ fun PokemonDetailScreen(
     var showPrimaryDialog by remember { mutableStateOf(false) }
     var showSecondaryDialog by remember { mutableStateOf(false) }
     var selectedCardForEdit by remember { mutableStateOf<Pair<CardEntity, UserCardEntityV2>?>(null) }
-    var pendingCategory by remember { mutableStateOf(CardCategory.NONE.name) }
     // Card picked as favourite but not classified yet; the category popup follows immediately.
     var pendingPrimaryCard by remember { mutableStateOf<CardEntity?>(null) }
 
     fun openCardEditor(card: CardEntity, userCard: UserCardEntityV2) {
-        pendingCategory = userCard.category.ifBlank { CardCategory.NONE.name }
         selectedCardForEdit = card to userCard
     }
 
@@ -139,13 +137,15 @@ fun PokemonDetailScreen(
             initialGrading = CardGrading(uc.gradingCompany, uc.grade, uc.certNumber),
             onPrimaryChange = { isPrimary ->
                 if (isPrimary) {
-                    val category = CardCategory.entries.firstOrNull { it.name == pendingCategory } ?: CardCategory.NONE
-                    onSelectPrimary(card, category)
+                    // Use the card\'s current category when promoting to primary; the
+                    // bottom sheet\'s category is only committed via onDetailsChange.
+                    val currentCategory = CardCategory.entries.firstOrNull { it.name.equals(uc.category, ignoreCase = true) } ?: CardCategory.NONE
+                    onSelectPrimary(card, currentCategory)
                 } else onRemovePrimary()
             },
-            onCategoryChange = { pendingCategory = it },
-            onDetailsChange = { quantity, condition, language, notes, grading ->
-                onUpdateCardDetails(uc.id, quantity, condition, language, notes, pendingCategory, grading)
+            onCategoryChange = { /* handled inside bottom sheet, committed via onDetailsChange */ },
+            onDetailsChange = { quantity, condition, language, notes, grading, category ->
+                onUpdateCardDetails(uc.id, quantity, condition, language, notes, category, grading)
             },
             onConfirm = { selectedCardForEdit = null },
             onDismiss = { selectedCardForEdit = null }

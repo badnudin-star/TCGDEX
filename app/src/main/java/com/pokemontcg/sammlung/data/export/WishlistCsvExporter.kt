@@ -36,7 +36,7 @@ object WishlistCsvExporter {
     }
 
     private fun csvEscape(value: String): String {
-        val needsQuotes = value.contains(',') || value.contains('"') || value.contains('\n')
+        val needsQuotes = value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r')
         val escaped = value.replace("\"", "\"\"")
         return if (needsQuotes) "\"$escaped\"" else escaped
     }
