@@ -111,7 +111,6 @@ class MainViewModel(
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val primaryImageByDexId: StateFlow<Map<Int, String>> = userCards
-        .distinctUntilChanged()
         .map { cards ->
             val primaryCards = cards.filter { it.isPrimary }
             if (primaryCards.isEmpty()) {
