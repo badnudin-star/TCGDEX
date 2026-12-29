@@ -22,7 +22,7 @@ import com.pokemontcg.sammlung.data.local.entities.*
         PokemonNameEntity::class,
         SyncCheckpointEntity::class,
     ],
-    version = 23,
+    version = 24,
     exportSchema = true
 )
 @TypeConverters(CardCategoryConverter::class)
@@ -407,6 +407,31 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_23_24 = object : Migration(23, 24) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 2.1.8: no entity schema change; version bump for release.
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_before_delete")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_before_update")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_after_update")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_after_insert")
+                db.execSQL("DROP TABLE IF EXISTS cards_fts")
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
+                db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_delete BEFORE DELETE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_update BEFORE UPDATE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_update AFTER UPDATE ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_insert AFTER INSERT ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+            }
+        }
+
         private val FTS_CALLBACK = object : RoomDatabase.Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
@@ -444,7 +469,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_19_20,
             MIGRATION_20_21,
             MIGRATION_21_22,
-            MIGRATION_22_23
+            MIGRATION_22_23,
+            MIGRATION_23_24
         )
 
         @Volatile private var INSTANCE: AppDatabase? = null
