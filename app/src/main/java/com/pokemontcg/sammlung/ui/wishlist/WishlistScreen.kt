@@ -458,6 +458,7 @@ private fun WishlistListTab(
 ) {
     val context = LocalContext.current
     val enlargeLabel = stringResource(R.string.wishlist_card_image_enlarge)
+    val bestImageByRawId = remember(cardMap) { buildBestImageMap(cardMap.values) }
 
     if (wishlist.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
