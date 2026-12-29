@@ -38,10 +38,11 @@ import com.pokemontcg.sammlung.data.local.user.CardGrading
 import com.pokemontcg.sammlung.data.local.entities.PokemonEntity
 import com.pokemontcg.sammlung.data.local.user.UserCardEntityV2
 import com.pokemontcg.sammlung.ui.cards.CardCategoryDialog
-import com.pokemontcg.sammlung.ui.cards.CardSelectionDialog
 import com.pokemontcg.sammlung.ui.cards.PrimaryCardSelectionDialog
 import com.pokemontcg.sammlung.ui.cards.SecondaryCardDialog
 import com.pokemontcg.sammlung.util.PriceFormatter
+import com.pokemontcg.sammlung.util.effectiveLargeImageUrl
+import com.pokemontcg.sammlung.util.effectiveImageUrl
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,12 +69,10 @@ fun PokemonDetailScreen(
     var showPrimaryDialog by remember { mutableStateOf(false) }
     var showSecondaryDialog by remember { mutableStateOf(false) }
     var selectedCardForEdit by remember { mutableStateOf<Pair<CardEntity, UserCardEntityV2>?>(null) }
-    var pendingCategory by remember { mutableStateOf(CardCategory.NONE.name) }
     // Card picked as favourite but not classified yet; the category popup follows immediately.
     var pendingPrimaryCard by remember { mutableStateOf<CardEntity?>(null) }
 
     fun openCardEditor(card: CardEntity, userCard: UserCardEntityV2) {
-        pendingCategory = userCard.category.ifBlank { CardCategory.NONE.name }
         selectedCardForEdit = card to userCard
     }
 
@@ -129,7 +128,7 @@ fun PokemonDetailScreen(
     }
 
     selectedCardForEdit?.let { (card, uc) ->
-        CardSelectionDialog(
+        CardDetailBottomSheet(
             card = card,
             isPrimary = uc.isPrimary,
             category = uc.category,
@@ -140,24 +139,15 @@ fun PokemonDetailScreen(
             initialGrading = CardGrading(uc.gradingCompany, uc.grade, uc.certNumber),
             onPrimaryChange = { isPrimary ->
                 if (isPrimary) {
-                    val category = CardCategory.entries.firstOrNull { it.name == pendingCategory }
-                        ?: CardCategory.NONE
-                    onSelectPrimary(card, category)
-                } else {
-                    onRemovePrimary()
-                }
+                    // Use the card\'s current category when promoting to primary; the
+                    // bottom sheet\'s category is only committed via onDetailsChange.
+                    val currentCategory = CardCategory.entries.firstOrNull { it.name.equals(uc.category, ignoreCase = true) } ?: CardCategory.NONE
+                    onSelectPrimary(card, currentCategory)
+                } else onRemovePrimary()
             },
-            onCategoryChange = { selectedCategory -> pendingCategory = selectedCategory },
-            onDetailsChange = { quantity, condition, language, notes, grading ->
-                onUpdateCardDetails(
-                    uc.id,
-                    quantity,
-                    condition,
-                    language,
-                    notes,
-                    pendingCategory,
-                    grading
-                )
+            onCategoryChange = { /* handled inside bottom sheet, committed via onDetailsChange */ },
+            onDetailsChange = { quantity, condition, language, notes, grading, category ->
+                onUpdateCardDetails(uc.id, quantity, condition, language, notes, category, grading)
             },
             onConfirm = { selectedCardForEdit = null },
             onDismiss = { selectedCardForEdit = null }
@@ -265,7 +255,7 @@ fun PokemonDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             TcgImage(
-                                model = primaryCard.largeImageUrl ?: primaryCard.imageUrl,
+                                model = primaryCard.effectiveLargeImageUrl(cards) ?: primaryCard.effectiveImageUrl(cards) ?: primaryCard.largeImageUrl ?: primaryCard.imageUrl,
                                 contentDescription = stringResource(R.string.ui_primary_card_description, primaryCard.name, primaryCard.number, primaryCard.setName),
                                 modifier = Modifier.size(80.dp),
                                 contentScale = ContentScale.Fit
@@ -359,7 +349,7 @@ fun PokemonDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 TcgImage(
-                                    model = card.imageUrl,
+                                    model = card.effectiveImageUrl(cards) ?: card.imageUrl,
                                     contentDescription = stringResource(R.string.ui_card_image_description, card.name, card.number, card.setName),
                                     modifier = Modifier.size(60.dp),
                                     contentScale = ContentScale.Fit

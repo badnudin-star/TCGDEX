@@ -24,6 +24,12 @@ data class MergedCatalogCard(
     val variantIds: Set<String>
         get() = variants.map { it.id }.toSet()
 
+    /** Best available image among variants – fixes Asian cards where representative has no image but English variant does. */
+    val bestImageUrl: String?
+        get() = variants.firstOrNull { !it.imageUrl.isNullOrBlank() }?.imageUrl ?: representative.imageUrl
+    val bestLargeImageUrl: String?
+        get() = variants.firstOrNull { !it.largeImageUrl.isNullOrBlank() }?.largeImageUrl ?: representative.largeImageUrl
+
     /**
      * The English print's name, or null when the artwork has no English variant in the
      * catalog - typically the case for Asian-only prints.
@@ -167,7 +173,8 @@ fun List<MergedCatalogCard>.filterMerged(
                 variant.name, variant.setName, variant.setId, variant.series, variant.number,
                 variant.rarity.orEmpty(), variant.language, variant.subtypes.orEmpty(),
                 variant.setReleaseDate.orEmpty(), variant.setCardCountOfficial?.toString().orEmpty(),
-                variant.setCardCountTotal?.toString().orEmpty()
+                variant.setCardCountTotal?.toString().orEmpty(),
+                variant.setAbbreviation.orEmpty(), variant.setSymbolUrl.orEmpty(), variant.setLogoUrl.orEmpty()
             ).joinToString(" ").lowercase()
             queryTokens.all(searchable::contains)
         }

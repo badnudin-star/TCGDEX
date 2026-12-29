@@ -24,7 +24,20 @@ from typing import Any, Callable
 import requests
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
-SCHEMA_JSON_PATH = os.path.join(ROOT, "app/schemas/com.pokemontcg.sammlung.data.local.AppDatabase/20.json")
+# Default schema is the newest committed Room schema – allows `python build_catalog.py`
+# without passing --schema explicitly even after a version bump.
+SCHEMA_DIR = os.path.join(ROOT, "app/schemas/com.pokemontcg.sammlung.data.local.AppDatabase")
+def _newest_schema_path(schema_dir: str = SCHEMA_DIR) -> str:
+    candidates = []
+    for name in os.listdir(schema_dir):
+        if name.endswith(".json") and name[:-5].isdigit():
+            candidates.append((int(name[:-5]), os.path.join(schema_dir, name)))
+    if not candidates:
+        raise FileNotFoundError(f"No Room schema JSON found in {schema_dir}")
+    candidates.sort()
+    return candidates[-1][1]
+
+SCHEMA_JSON_PATH = _newest_schema_path()
 OUTPUT_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_DB_PATH = os.path.join(OUTPUT_DIR, "catalog.sqlite")
 OUTPUT_MANIFEST_PATH = os.path.join(OUTPUT_DIR, "manifest.json")
@@ -143,7 +156,7 @@ def _integer(value: Any, default: int = 0) -> int:
 
 def _sort_number(local_id: str) -> int:
     match = re.search(r"\d+", str(local_id))
-    return int(match.group(0)) if match else 0
+    return int(match.group(0)) if match else 9999
 
 
 def _image_url(value: Any, size: str = "high") -> str | None:
@@ -408,6 +421,41 @@ def apply_image_fallbacks(db: sqlite3.Connection) -> dict[str, int]:
                 continue
             db.execute("UPDATE cards SET imageUrl=?, largeImageUrl=? WHERE id=?",
                        (new_image, new_large, card_id))
+            card_image_updates += 1
+
+    # Phase 2: Asian-exclusive sets have different setIds (e.g. sv2a vs sv01), so raw_id
+    # never matches. For remaining gaps we fall back by card number: an Asian card
+    # "001/071" that has no image can reuse the English card with the same number.
+    # This is intentionally loose (cross-set) – a wrong English artwork is better than
+    # a blank placeholder, and the number is unique enough for 1:1 promos.
+    still_missing = db.execute(
+        "SELECT id, language, number, imageUrl, largeImageUrl FROM cards "
+        "WHERE (imageUrl IS NULL OR imageUrl='' OR largeImageUrl IS NULL OR largeImageUrl='') "
+        "AND language IN ('ja','ko','zh-tw','zh-cn')"
+    ).fetchall()
+    if still_missing:
+        # Index English cards by normalized number (strip spaces, upper)
+        en_by_number: dict[str, list[tuple]] = {}
+        for row in db.execute(
+            "SELECT number, imageUrl, largeImageUrl FROM cards WHERE language='en' "
+            "AND imageUrl IS NOT NULL AND imageUrl<>'' AND largeImageUrl IS NOT NULL AND largeImageUrl<>''"
+        ).fetchall():
+            norm = str(row[0]).replace(" ", "").upper() if row[0] else ""
+            if not norm:
+                continue
+            en_by_number.setdefault(norm, []).append(row)
+        for card_id, language, number, img, large in still_missing:
+            norm = str(number).replace(" ", "").upper() if number else ""
+            if not norm or norm not in en_by_number:
+                continue
+            # Prefer English card with same number; if multiple, take first.
+            best_en = en_by_number[norm][0]
+            new_img = img or best_en[1]
+            new_large = large or best_en[2]
+            if new_img == img and new_large == large:
+                continue
+            db.execute("UPDATE cards SET imageUrl=?, largeImageUrl=? WHERE id=?",
+                       (new_img, new_large, card_id))
             card_image_updates += 1
 
     set_column_updates = db.execute("""UPDATE cards SET
@@ -1330,6 +1378,7 @@ def main() -> int:
     parser.add_argument("--skip-bulbapedia", action="store_true", help="Skip optional serial set-list cross-check")
     parser.add_argument("--resume", action="store_true", help="Resume from catalog.sqlite and catalog-progress.json")
     parser.add_argument("--compute-image-hashes", action="store_true", help="Compute perceptual dHash for card artwork (Variante 1, needs network for images)")
+    parser.add_argument("--skip-image-hashes", action="store_true", help="Skip perceptual hash even if --compute-image-hashes is not set (default: try when Pillow is available)")
     args = parser.parse_args()
     output_dir = os.path.abspath(args.output_dir)
     os.makedirs(output_dir, exist_ok=True)
@@ -1379,11 +1428,14 @@ def main() -> int:
             return 2
 
         _normalize_pokemon_name_languages(stage_db)
-        if args.compute_image_hashes:
+        should_hash = args.compute_image_hashes or not args.skip_image_hashes
+        if should_hash:
             try:
                 populate_image_hashes(stage_db)
             except Exception as exc:
-                print(f"Image-hash warning: {exc}")
+                print(f"Image-hash warning: {exc} (image fallback will use OCR only)")
+        else:
+            print("Note: image hashes skipped (--skip-image-hashes); scanner image fallback disabled")
         pre_fill_db = os.path.join(staging_dir, "pre-fill.sqlite")
         shutil.copy2(stage_db, pre_fill_db)
         try:

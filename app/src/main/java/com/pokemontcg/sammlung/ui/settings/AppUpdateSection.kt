@@ -235,12 +235,14 @@ fun AppUpdateSection() {
                 }
             }
 
-            // Debug info: manifest URL
-            Text(
-                stringResource(R.string.settings_app_update_source, AppUpdateManager.manifestUrl),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            // Debug info: manifest URL – only in debug builds to avoid beta feel
+            if (com.pokemontcg.sammlung.BuildConfig.DEBUG) {
+                Text(
+                    stringResource(R.string.settings_app_update_source, AppUpdateManager.manifestUrl),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

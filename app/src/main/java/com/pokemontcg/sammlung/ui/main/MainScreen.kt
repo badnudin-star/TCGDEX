@@ -12,6 +12,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.pokemontcg.sammlung.R
 import com.pokemontcg.sammlung.ui.components.NotificationPermissionHandler
@@ -67,8 +69,14 @@ fun MainScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                // The app title stays hidden on purpose; the tabs name the content already.
-                title = {},
+                title = {
+                    val tabTitle = when (selectedTab) {
+                        MainTab.POKEMONS -> stringResource(R.string.ui_pok_mons_57f3d1)
+                        MainTab.PRICE_DEVELOPMENT -> stringResource(R.string.ui_preisentwicklung_552ac6)
+                        MainTab.SETS -> stringResource(R.string.ui_set_fortschritt_601613)
+                    }
+                    Text(tabTitle, modifier = Modifier.semantics { heading() })
+                },
                 actions = {
                     IconButton(onClick = { isSearchExpanded = !isSearchExpanded }) {
                         Icon(Icons.Default.Search, contentDescription = stringResource(R.string.ui_icon_search))

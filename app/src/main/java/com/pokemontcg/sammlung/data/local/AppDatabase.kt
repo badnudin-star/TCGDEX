@@ -22,7 +22,7 @@ import com.pokemontcg.sammlung.data.local.entities.*
         PokemonNameEntity::class,
         SyncCheckpointEntity::class,
     ],
-    version = 20,
+    version = 23,
     exportSchema = true
 )
 @TypeConverters(CardCategoryConverter::class)
@@ -330,6 +330,102 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_20_21 = object : Migration(20, 21) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
+                db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+                // Use DELETE FROM pattern (Room's room_fts_content_sync pattern) – the
+                // previous INSERT INTO ... VALUES('delete', old.rowid) had wrong column count
+                // (1 column, 2 values) and crashed on DELETE with \"2 values for 1 columns\".
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_delete BEFORE DELETE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_update BEFORE UPDATE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_update AFTER UPDATE ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_insert AFTER INSERT ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+            }
+        }
+
+        val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // Repair buggy triggers from 20->21: drop old names + any new names, recreate.
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_insert")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_delete")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_update")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_before_delete")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_before_update")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_after_update")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_after_insert")
+                db.execSQL("DROP TABLE IF EXISTS cards_fts")
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
+                db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_delete BEFORE DELETE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_update BEFORE UPDATE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_update AFTER UPDATE ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_insert AFTER INSERT ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+            }
+        }
+
+        val MIGRATION_22_23 = object : Migration(22, 23) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 2.1.7: no entity schema change; migration only bumps the Room version
+                // so fresh installs and catalog imports advertise the new app version.
+                // Keep FTS in sync with any future catalog rebuilds.
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_before_delete")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_before_update")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_after_update")
+                db.execSQL("DROP TRIGGER IF EXISTS cards_fts_after_insert")
+                db.execSQL("DROP TABLE IF EXISTS cards_fts")
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
+                db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_delete BEFORE DELETE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_update BEFORE UPDATE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_update AFTER UPDATE ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_insert AFTER INSERT ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+            }
+        }
+
+        private val FTS_CALLBACK = object : RoomDatabase.Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS cards_fts USING fts4(content=\"cards\", name, setName, setAbbreviation, tokenize=unicode61)")
+                db.execSQL("INSERT INTO cards_fts(cards_fts) VALUES('rebuild')")
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_delete BEFORE DELETE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_before_update BEFORE UPDATE ON cards BEGIN DELETE FROM cards_fts WHERE docid=old.rowid; END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_update AFTER UPDATE ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+                db.execSQL(
+                    "CREATE TRIGGER IF NOT EXISTS cards_fts_after_insert AFTER INSERT ON cards BEGIN INSERT INTO cards_fts(docid, name, setName, setAbbreviation) VALUES(new.rowid, new.name, new.setName, new.setAbbreviation); END"
+                )
+            }
+        }
+
         /** The exact migration chain used by production and instrumentation tests. */
         val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_6_7,
@@ -345,7 +441,10 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_16_17,
             MIGRATION_17_18,
             MIGRATION_18_19,
-            MIGRATION_19_20
+            MIGRATION_19_20,
+            MIGRATION_20_21,
+            MIGRATION_21_22,
+            MIGRATION_22_23
         )
 
         @Volatile private var INSTANCE: AppDatabase? = null
@@ -358,6 +457,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "tcg_sammlung_database"
                 )
                     .addMigrations(*ALL_MIGRATIONS)
+                    .addCallback(FTS_CALLBACK)
 
                 val instance = builder.build()
                 INSTANCE = instance

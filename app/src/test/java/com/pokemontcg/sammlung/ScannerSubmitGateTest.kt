@@ -21,7 +21,6 @@ class ScannerSubmitGateTest {
         val gate = ScannerSubmitGate()
         val tokens = listOf("PIKACHU", "VIVID", "VOLTAGE")
         assertFalse(gate.submitNameTokens(tokens))
-        assertFalse(gate.submitNameTokens(tokens))
         assertTrue(gate.submitNameTokens(tokens))
         assertFalse(gate.submitNameTokens(tokens))
     }

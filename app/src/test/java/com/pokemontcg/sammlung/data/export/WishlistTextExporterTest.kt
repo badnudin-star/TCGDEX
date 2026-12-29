@@ -73,7 +73,7 @@ class WishlistTextExporterTest {
         assertTrue(text.contains("Preis: 12,50 €"))
         assertTrue(text.contains("Zielpreis: 10,00 €"))
         assertTrue(text.contains("Notiz: Geburtstag"))
-        assertTrue(text.contains(CardmarketLinks.forCard("Pikachu", "Base Set")))
+        assertTrue(text.contains(CardmarketLinks.forCard("Pikachu", "Base Set", "25/102")))
         assertTrue(text.contains("2. Bibor V"))
         assertTrue(text.contains("Sprache: EN"))
         assertTrue(text.contains("Preis: /"))

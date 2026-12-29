@@ -141,7 +141,7 @@ fun SecondaryCardDialog(
                             ) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     TcgImage(
-                                        model = representative.imageUrl,
+                                        model = card.bestImageUrl,
                                         contentDescription = stringResource(R.string.ui_card_image_description, representative.name, representative.number, representative.setName),
                                         modifier = Modifier.size(60.dp)
                                     )

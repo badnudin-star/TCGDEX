@@ -19,7 +19,7 @@ private const val DIGIT_LIKE = "0-9OoQqIlizZSsGgBb"
 
 /** Set prefixes recognized in printed card numbers, longest first (regex order matters). */
 private val SET_PREFIXES =
-    "SWSH-P|HGSS-P|SV-P|SM-P|XY-P|BW-P|DP-P|S-P|SVP|SWSH|HGSS|PROMO|SV|TG|PR|SM|XY|BW|DP|EX"
+    "MEGA|MEG|ME|SWSH-P|HGSS-P|SV-P|SM-P|XY-P|BW-P|DP-P|S-P|SVP|SWSH|HGSS|PROMO|SV|TG|PR|SM|XY|BW|DP|EX"
 
 /** Canonical prefixed number, e.g. "SV-P001" -> set "SV-P" + plain number "001". */
 private val PREFIXED_NUMBER = Regex("^($SET_PREFIXES)(\\d{1,4})$")

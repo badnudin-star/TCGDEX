@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.pokemontcg.sammlung.R
 import com.pokemontcg.sammlung.data.local.entities.PokemonEntity
 import com.pokemontcg.sammlung.data.local.user.CardCategory
@@ -107,7 +108,7 @@ class MainViewModel(
         catalogRepository.observeCardCount()
     ) { pokemonCount, cardCount ->
         isCatalogEmpty(pokemonCount, cardCount)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+    }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     private val primaryImageByDexId: StateFlow<Map<Int, String>> = userCards
         .map { cards ->
@@ -121,6 +122,7 @@ class MainViewModel(
                 derivePrimaryImageByDexId(primaryCards, cardsById)
             }
         }
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private val syncWorkInfos: StateFlow<List<WorkInfo>> = syncRepository.observeSyncWork()

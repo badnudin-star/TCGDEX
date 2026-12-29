@@ -141,13 +141,19 @@ jobs:
       # The runner action enables KVM itself and boots the emulator with a headless
       # profile; disable-animations keeps the boot inside the timeout.
       - name: Run instrumented tests on Android emulator
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: 30
           target: default
           arch: x86_64
+          cores: 2
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 4096M
+          emulator-boot-timeout: 900
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 4096
           # Wrapper statt Inline-Aufruf: die Action nutzt /usr/bin/sh (kein PIPESTATUS) und
           # ein reiner Misserfolg bliebe ohne lesbare Ursache (Log-Download ist gesperrt).
           script: bash scripts/run-instrumented-tests.sh

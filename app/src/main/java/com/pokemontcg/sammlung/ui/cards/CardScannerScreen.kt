@@ -259,6 +259,8 @@ fun CardScannerScreen(
         }
     }
     val density = LocalDensity.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var showAdvancedControls by rememberSaveable { mutableStateOf(false) }
     // The analyzer crop needs the guide frame (300x420dp) in bitmap-view pixels.
     val roiFrameWidthPx = with(density) { 300.dp.toPx() }.roundToInt()
     val roiFrameHeightPx = with(density) { 420.dp.toPx() }.roundToInt()
@@ -273,9 +275,11 @@ fun CardScannerScreen(
                     // identical frames in a row before it triggers a catalog search.
                     if (!cardNumberMatch.isNullOrBlank()) {
                         if (submitGate.submitNumber(cardNumberMatch)) {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                             onCardDetected(cardNumberMatch, rawText, imageHash)
                         }
                     } else if (submitGate.submitNameTokens(extractOcrSearchTokens(rawText, limit = 4))) {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         onCardDetected(null, rawText, imageHash)
                     }
                 },
@@ -319,155 +323,144 @@ fun CardScannerScreen(
                 }
             }
         } else {
-            // Overlay Box: in ROI mode the frame is not just a guide, it IS the scan area.
+            // Minimal, nicht blockierendes Layout: Guide zentriert, Steuerung kompakt oben,
+            // unten nur ein schmaler Status-Streifen. So bleibt die Karte frei sichtbar.
             Box(
                 modifier = Modifier
                     .size(300.dp, 420.dp)
                     .align(Alignment.Center)
                     .border(
-                        3.dp,
-                        if (roiMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+                        2.dp,
+                        if (roiMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
                         RoundedCornerShape(16.dp)
                     )
             )
 
-            // Kamera-Steuerung: Zoom bringt mehr Pixel auf die Karte, Licht hilft in
-            // dunklen Raeumen. Digital-Zoom beschneidet den Sensor, bevor die Analyse-
-            // Aufloesung skaliert wird - die Kartennummer gewinnt also echte Schärfe.
-            Column(
+            // Top-Bar: kompakt, blockiert die Karte nicht (statusBarsPadding, kleine Chips)
+            Row(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        // "+" and "−" as text: the icon set shipped with the app has no
-                        // dedicated minus glyph (no material-icons-extended dependency).
-                        val zoomInDescription = stringResource(R.string.scanner_zoom_in)
-                        val zoomOutDescription = stringResource(R.string.scanner_zoom_out)
-                        IconButton(
-                            onClick = { if (zoomRatio < 4f) zoomRatio += 0.5f },
-                            modifier = Modifier.semantics { contentDescription = zoomInDescription }
-                        ) {
-                            Text("+", style = MaterialTheme.typography.titleLarge)
-                        }
-                        Text(
-                            String.format(Locale.US, "%.1fx", zoomRatio),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                        IconButton(
-                            onClick = { if (zoomRatio > 1f) zoomRatio -= 0.5f },
-                            modifier = Modifier.semantics { contentDescription = zoomOutDescription }
-                        ) {
-                            Text("−", style = MaterialTheme.typography.titleLarge)
-                        }
+                // Close
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                        Text("✕", style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-                ) {
-                    TextButton(onClick = {
-                        torchOn = !torchOn
-                    }) {
-                        Text(
-                            stringResource(if (torchOn) R.string.scanner_torch_off else R.string.scanner_torch_on),
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)) {
+                        Row(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val zoomInDescription = stringResource(R.string.scanner_zoom_in)
+                            val zoomOutDescription = stringResource(R.string.scanner_zoom_out)
+                            IconButton(
+                                onClick = { if (zoomRatio < 4f) zoomRatio += 0.5f },
+                                modifier = Modifier.size(30.dp).semantics { contentDescription = zoomInDescription }
+                            ) { Text("+", style = MaterialTheme.typography.titleMedium) }
+                            Text(String.format(Locale.US, "%.1fx", zoomRatio), style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 2.dp))
+                            IconButton(
+                                onClick = { if (zoomRatio > 1f) zoomRatio -= 0.5f },
+                                modifier = Modifier.size(30.dp).semantics { contentDescription = zoomOutDescription }
+                            ) { Text("−", style = MaterialTheme.typography.titleMedium) }
+                        }
+                    }
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)) {
+                        IconButton(onClick = { torchOn = !torchOn }, modifier = Modifier.size(32.dp)) {
+                            Text(
+                                if (torchOn) "☀" else "◐",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
             }
         }
 
+        // Bottom: sehr schmaler Status-Streifen, sonst klappbare Details – verdeckt die Karte nicht
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .padding(16.dp),
+                .navigationBarsPadding()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
+            shadowElevation = 4.dp,
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.88f)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    stringResource(R.string.scanner_active),
-                    modifier = Modifier.semantics { heading() },
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(detectedText.ifBlank { stringResource(R.string.scanner_placeholder) }, style = MaterialTheme.typography.bodySmall, maxLines = 3)
-                Text(stringResource(R.string.scanner_hint_focus), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (roiMode) {
-                    Text(stringResource(R.string.scanner_roi_hint), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
-                }
-                Spacer(Modifier.height(8.dp))
-                // Both extra modes are combinable: ROI narrows WHAT is read,
-                // batch collects multiple cards without leaving the camera.
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = roiMode,
-                        onClick = { roiMode = !roiMode },
-                        label = { Text(stringResource(R.string.scanner_mode_roi)) }
-                    )
-                    FilterChip(
-                        selected = batchMode,
-                        onClick = { onBatchModeChange(!batchMode) },
-                        label = { Text(stringResource(R.string.scanner_mode_batch)) }
-                    )
-                    FilterChip(
-                        selected = imageFallbackEnabled,
-                        onClick = { imageFallbackEnabled = !imageFallbackEnabled },
-                        label = { Text(stringResource(R.string.scanner_mode_image)) }
-                    )
-                }
-                // Gallery import: a photo runs through the same OCR chain as the
-                // live camera - useful for already taken pictures of single cards.
-                TextButton(
-                    onClick = {
-                        if (!galleryBusy) {
-                            galleryBusy = true
-                            galleryPicker.launch("image/*")
-                        }
-                    },
-                    enabled = !galleryBusy
-                ) {
-                    Text(stringResource(R.string.scanner_gallery_pick))
-                }
-                Spacer(Modifier.height(4.dp))
-                if (batchMode) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.scanner_batch_count, batchCount),
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    lastBatchName?.let { name ->
+            Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            stringResource(R.string.scanner_batch_last_added, name),
+                            stringResource(R.string.scanner_active),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                        Text(
+                            detectedText.ifBlank { stringResource(R.string.scanner_placeholder) },
                             style = MaterialTheme.typography.labelSmall,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (batchMode && batchCount > 0) {
+                            Text(
+                                stringResource(R.string.scanner_batch_count, batchCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (batchMode) {
+                            TextButton(onClick = onFinishBatch, enabled = batchCount > 0, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Text(stringResource(R.string.scanner_batch_finish), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        FilledTonalIconButton(onClick = { showAdvancedControls = !showAdvancedControls }, modifier = Modifier.size(32.dp)) {
+                            Text(if (showAdvancedControls) "⌃" else "⌄", style = MaterialTheme.typography.titleSmall)
+                        }
+                    }
+                }
+                if (showAdvancedControls) {
+                    Spacer(Modifier.height(6.dp))
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                        FilterChip(
+                            selected = roiMode,
+                            onClick = { roiMode = !roiMode },
+                            label = { Text(stringResource(R.string.scanner_mode_roi), style = MaterialTheme.typography.labelSmall) }
+                        )
+                        FilterChip(
+                            selected = batchMode,
+                            onClick = { onBatchModeChange(!batchMode) },
+                            label = { Text(stringResource(R.string.scanner_mode_batch), style = MaterialTheme.typography.labelSmall) }
+                        )
+                        FilterChip(
+                            selected = imageFallbackEnabled,
+                            onClick = { imageFallbackEnabled = !imageFallbackEnabled },
+                            label = { Text(stringResource(R.string.scanner_mode_image), style = MaterialTheme.typography.labelSmall) }
                         )
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Button(onClick = onFinishBatch, enabled = batchCount > 0) {
-                        Text(stringResource(R.string.scanner_batch_finish))
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                        TextButton(
+                            onClick = { if (!galleryBusy) { galleryBusy = true; galleryPicker.launch("image/*") } },
+                            enabled = !galleryBusy
+                        ) {
+                            Text(stringResource(R.string.scanner_gallery_pick), style = MaterialTheme.typography.labelSmall)
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text(stringResource(R.string.scanner_btn_stop), style = MaterialTheme.typography.labelSmall)
+                        }
                     }
-                } else {
-                    Spacer(Modifier.height(12.dp))
-                    Button(onClick = onDismiss) {
-                        Text(stringResource(R.string.scanner_btn_stop))
+                    if (roiMode) {
+                        Text(stringResource(R.string.scanner_roi_hint), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                    } else {
+                        Text(stringResource(R.string.scanner_hint_focus), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

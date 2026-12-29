@@ -9,7 +9,11 @@ import com.pokemontcg.sammlung.data.local.entities.PokemonEntity
 import com.pokemontcg.sammlung.data.local.entities.PokemonNameEntity
 import com.pokemontcg.sammlung.data.local.entities.SetEntity
 import com.pokemontcg.sammlung.data.local.entities.SourceAuditEntity
+import androidx.sqlite.db.SimpleSQLiteQuery
 import com.pokemontcg.sammlung.data.model.batchCardIds
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
 import com.pokemontcg.sammlung.ui.cards.ImageHash
 import com.pokemontcg.sammlung.ui.cards.extractOcrSearchTokens
 import com.pokemontcg.sammlung.ui.cards.foldOcrAccents
@@ -145,15 +149,123 @@ class CatalogRepository(private val db: AppDatabase) {
         rarities: Set<String>,
         maxPrice: Double?,
         limit: Int = CATALOG_SEARCH_LIMIT
-    ): Flow<List<CardSearchRow>> = db.cardDao().searchCatalogCardIds(
-        query = query.trim(),
-        // Room expands an empty list to "IN ()", which SQLite rejects, so the clause is
-        // switched off through hasRarityFilter and bound to a placeholder instead.
-        rarities = rarities.filter { it.isNotBlank() }.ifEmpty { listOf(RARITY_FILTER_PLACEHOLDER) },
-        hasRarityFilter = rarities.any { it.isNotBlank() },
-        maxPrice = maxPrice?.takeIf { it.isFinite() && it > 0.0 },
-        limit = limit
-    )
+    ): Flow<List<CardSearchRow>> {
+        val trimmed = query.trim()
+        val effectiveRarities = rarities.filter { it.isNotBlank() }
+        val effectiveMaxPrice = maxPrice?.takeIf { it.isFinite() && it > 0.0 }
+        // Empty query: keep legacy LIKE path (no FTS syntax to sanitize).
+        if (trimmed.isEmpty()) {
+            return db.cardDao().searchCatalogCardIds(
+                query = "",
+                rarities = effectiveRarities.ifEmpty { listOf(RARITY_FILTER_PLACEHOLDER) },
+                hasRarityFilter = effectiveRarities.isNotEmpty(),
+                maxPrice = effectiveMaxPrice,
+                limit = limit
+            )
+        }
+        val ftsQuery = buildFtsCatalogQuery(
+            query = trimmed,
+            rarities = effectiveRarities,
+            maxPrice = effectiveMaxPrice,
+            limit = limit
+        )
+        // In-memory test DBs (Room.inMemoryDatabaseBuilder) don't have the manual
+        // cards_fts virtual table; catch the SQLiteException and fall back to LIKE.
+        return db.cardDao().searchCatalogCardIdsFts(ftsQuery).catch { e ->
+            if (e.message?.contains("no such table") == true || e.message?.contains("cards_fts") == true) {
+                emitAll(
+                    db.cardDao().searchCatalogCardIds(
+                        query = trimmed,
+                        rarities = effectiveRarities.ifEmpty { listOf(RARITY_FILTER_PLACEHOLDER) },
+                        hasRarityFilter = effectiveRarities.isNotEmpty(),
+                        maxPrice = effectiveMaxPrice,
+                        limit = limit
+                    )
+                )
+            } else throw e
+        }
+    }
+
+    private fun sanitizeFtsQuery(raw: String): String {
+        if (raw.isBlank()) return ""
+        // Keep Unicode letters/digits; replace everything else with space to avoid FTS syntax errors
+        // (quotes, hyphens, slashes, ampersands etc. break MATCH).
+        val cleaned = raw.replace(Regex("[^\\p{L}0-9]+"), " ").trim()
+        if (cleaned.isEmpty()) return ""
+        val tokens = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (tokens.isEmpty()) return ""
+        // Prefix search on every token ("charizard 4*" -> charizard* AND 4*) so partial
+        // typing on any word still matches (e.g. "chariz" -> chariz*).
+        return tokens.joinToString(" ") { "$it*" }
+    }
+
+    private fun buildFtsCatalogQuery(
+        query: String,
+        rarities: List<String>,
+        maxPrice: Double?,
+        limit: Int
+    ): SimpleSQLiteQuery {
+        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        // Fallback: empty after split (only whitespace/punct) -> use old whole-query logic
+        val useTokens = tokens.isNotEmpty() && tokens.size > 1
+        val sql = StringBuilder()
+        sql.append("SELECT c.id AS cardId, MIN(cp.dexId) AS dexId FROM cards c ")
+        sql.append("LEFT JOIN card_pokemon cp ON c.id = cp.cardId WHERE ")
+        val args = mutableListOf<Any?>()
+        if (rarities.isNotEmpty()) {
+            sql.append("c.rarity IN (")
+            sql.append(rarities.joinToString(",") { "?" })
+            sql.append(") AND ")
+            args.addAll(rarities)
+        }
+        if (maxPrice != null) {
+            sql.append("c.marketPrice IS NOT NULL AND c.marketPrice <= ? AND ")
+            args.add(maxPrice)
+        }
+        if (useTokens) {
+            // Per-token search: each token must appear in at least one searchable column
+            // (FTS for name/set/abbreviation OR LIKE for number/setId/abbreviation).
+            // This makes "ME06 001/071" work: "ME06" matches setAbbreviation, "001" matches number.
+            tokens.forEachIndexed { idx, token ->
+                val ftsToken = sanitizeFtsQuery(token)
+                if (ftsToken.isNotEmpty()) {
+                    sql.append("(c.rowid IN (SELECT docid FROM cards_fts WHERE cards_fts MATCH ?) OR LOWER(c.number) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(c.setAbbreviation,'')) LIKE '%' || LOWER(?) || '%' OR LOWER(c.setId) LIKE '%' || LOWER(?) || '%')")
+                    args.add(ftsToken)
+                    args.add(token)
+                    args.add(token)
+                    args.add(token)
+                } else {
+                    sql.append("(LOWER(c.number) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(c.setAbbreviation,'')) LIKE '%' || LOWER(?) || '%' OR LOWER(c.setId) LIKE '%' || LOWER(?) || '%')")
+                    args.add(token)
+                    args.add(token)
+                    args.add(token)
+                }
+                if (idx < tokens.lastIndex) sql.append(" AND ")
+                else sql.append(" ")
+            }
+        } else {
+            val ftsQuery = sanitizeFtsQuery(query)
+            if (ftsQuery.isNotEmpty()) {
+                sql.append("(c.rowid IN (SELECT docid FROM cards_fts WHERE cards_fts MATCH ?) OR LOWER(c.number) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(c.setAbbreviation,'')) LIKE '%' || LOWER(?) || '%' OR LOWER(c.setId) LIKE '%' || LOWER(?) || '%') ")
+                args.add(ftsQuery)
+                args.add(query)
+                args.add(query)
+                args.add(query)
+            } else {
+                sql.append("(LOWER(c.number) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(c.setAbbreviation,'')) LIKE '%' || LOWER(?) || '%' OR LOWER(c.setId) LIKE '%' || LOWER(?) || '%') ")
+                args.add(query)
+                args.add(query)
+                args.add(query)
+            }
+        }
+        sql.append("GROUP BY c.id ")
+        sql.append("ORDER BY CASE WHEN MIN(cp.dexId) IS NULL THEN 1 ELSE 0 END, MIN(cp.dexId) ASC, ")
+        sql.append("COALESCE(c.setReleaseDate, '') DESC, c.setName COLLATE NOCASE ASC, ")
+        sql.append("CASE WHEN c.sortNumber = 0 THEN 9999 ELSE c.sortNumber END ASC, c.number COLLATE NOCASE ASC ")
+        sql.append("LIMIT ?")
+        args.add(limit)
+        return SimpleSQLiteQuery(sql.toString(), args.toTypedArray())
+    }
 
     // ---- Image-hash fallback (Variante 1) ----
 
