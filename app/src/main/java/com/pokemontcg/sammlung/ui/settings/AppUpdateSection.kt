@@ -35,11 +35,11 @@ fun AppUpdateSection() {
     var statusText by rememberSaveable { mutableStateOf<String?>(null) }
     var isChecking by remember { mutableStateOf(false) }
     var isDownloading by rememberSaveable { mutableStateOf(false) }
-    // Nullable saver: the state itself is AppUpdateInfo?, so T must be inferred as the
-    // nullable type (a non-null saver makes `pendingUpdate = null` a compile error).
-    // Null saves as an empty map and restores back to null.
+    // Nullable saver: the state itself is AppUpdateInfo?, so the saver must be typed
+    // nullable too (mapSaver requires T : Any, hence the manual Saver). Null saves as
+    // an empty map and restores back to null.
     val pendingUpdateSaver = remember {
-        mapSaver<AppUpdateManager.AppUpdateInfo?, Map<String, Any?>>(
+        Saver<AppUpdateManager.AppUpdateInfo?, Map<String, Any?>>(
             save = { info ->
                 if (info == null) {
                     emptyMap()
