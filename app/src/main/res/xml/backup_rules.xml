@@ -1,18 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- The collection lives here: user_cards, price_history and wishlist. -->
-    <include domain="database" path="user_database" />
-    <include domain="database" path="user_database-wal" />
-    <include domain="database" path="user_database-shm" />
+    <!-- Back up everything by default (the user database with the collection,
+         preferences/DataStore, app files). The single exception is the downloadable
+         card catalog (tcg_sammlung_database): at ~60 MB it is simply fetched again
+         after a restore, so backing it up would be pointless.
 
-    <!-- Keep app preferences (DataStore mirrors and any SharedPreferences). -->
-    <include domain="sharedpref" path="." />
-
-    <!-- Preferences DataStore files live below files/datastore/. -->
-    <include domain="file" path="datastore" />
-
-    <!-- tcg_sammlung_database is the downloadable card catalog, not user data:
-         it is fetched again after a restore, so backing up 60 MB is pointless. -->
+         Exclude-only on purpose: as soon as any <include> is present, Auto Backup
+         backs up ONLY the included paths — and lint's FullBackupContent check
+         (fatal) flags every known database file that is not explicitly included,
+         even when it is deliberately excluded as here. -->
     <exclude domain="database" path="tcg_sammlung_database" />
     <exclude domain="database" path="tcg_sammlung_database-journal" />
     <exclude domain="database" path="tcg_sammlung_database-wal" />
