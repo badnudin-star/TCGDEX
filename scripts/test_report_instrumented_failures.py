@@ -86,6 +86,18 @@ class ReporterTest(unittest.TestCase):
         self.assertEqual(4, len(excerpt.split(" / ")))
         self.assertNotIn("org.junit", excerpt)
 
+    def test_stack_excerpt_keeps_exception_header(self) -> None:
+        stack = "\n".join(
+            ["java.lang.AssertionError: initial import should succeed, got Error(message=boom)"]
+            + [f"at com.pokemontcg.sammlung.Frame{i}.run(Frame{i}.kt:{i})" for i in range(1, 6)]
+        )
+
+        excerpt = first_stack_lines(stack)
+
+        self.assertTrue(excerpt.startswith("java.lang.AssertionError: initial import should succeed"))
+        self.assertIn("got Error(message=boom)", excerpt)
+        self.assertLessEqual(len(excerpt.split(" / ")), 4)
+
     def test_main_reports_every_failure_as_annotation_and_summary(self) -> None:
         self.write_results("app/build/outputs/androidTest-results/connected/debug/TEST-1.xml")
         summary = self.root / "summary.md"
