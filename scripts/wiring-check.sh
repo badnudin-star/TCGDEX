@@ -12,7 +12,7 @@ BODY='(@[A-Za-z]+ )*(internal |public )?((data|sealed|enum|abstract|open) )*(cla
 MANIFEST_ONLY=("MainActivity" "TCGApp")
 
 # Getestete Helper für künftige Scanner-Features – haben Tests, sind aber noch nicht verdrahtet.
-TEST_ONLY_HELPERS=("mergeOcrAndImageMatches" "pickScriptFallbackText")
+TEST_ONLY_HELPERS=("mergeOcrAndImageMatches" "pickScriptFallbackText" "displayImageUrl" "displayLargeImageUrl")
 
 is_manifest_only() {
   local name="$1"

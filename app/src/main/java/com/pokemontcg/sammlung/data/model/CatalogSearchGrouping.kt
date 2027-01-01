@@ -173,7 +173,8 @@ fun List<MergedCatalogCard>.filterMerged(
                 variant.name, variant.setName, variant.setId, variant.series, variant.number,
                 variant.rarity.orEmpty(), variant.language, variant.subtypes.orEmpty(),
                 variant.setReleaseDate.orEmpty(), variant.setCardCountOfficial?.toString().orEmpty(),
-                variant.setCardCountTotal?.toString().orEmpty()
+                variant.setCardCountTotal?.toString().orEmpty(),
+                variant.setAbbreviation.orEmpty(), variant.setSymbolUrl.orEmpty(), variant.setLogoUrl.orEmpty()
             ).joinToString(" ").lowercase()
             queryTokens.all(searchable::contains)
         }

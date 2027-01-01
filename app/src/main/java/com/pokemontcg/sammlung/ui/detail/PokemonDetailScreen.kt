@@ -42,6 +42,8 @@ import com.pokemontcg.sammlung.ui.cards.CardCategoryDialog
 import com.pokemontcg.sammlung.ui.cards.PrimaryCardSelectionDialog
 import com.pokemontcg.sammlung.ui.cards.SecondaryCardDialog
 import com.pokemontcg.sammlung.util.PriceFormatter
+import com.pokemontcg.sammlung.util.effectiveLargeImageUrl
+import com.pokemontcg.sammlung.util.effectiveImageUrl
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -270,7 +272,7 @@ fun PokemonDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             TcgImage(
-                                model = primaryCard.largeImageUrl ?: primaryCard.imageUrl,
+                                model = primaryCard.effectiveLargeImageUrl(cards) ?: primaryCard.effectiveImageUrl(cards) ?: primaryCard.largeImageUrl ?: primaryCard.imageUrl,
                                 contentDescription = stringResource(R.string.ui_primary_card_description, primaryCard.name, primaryCard.number, primaryCard.setName),
                                 modifier = Modifier.size(80.dp),
                                 contentScale = ContentScale.Fit
@@ -364,7 +366,7 @@ fun PokemonDetailScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 TcgImage(
-                                    model = card.imageUrl,
+                                    model = card.effectiveImageUrl(cards) ?: card.imageUrl,
                                     contentDescription = stringResource(R.string.ui_card_image_description, card.name, card.number, card.setName),
                                     modifier = Modifier.size(60.dp),
                                     contentScale = ContentScale.Fit

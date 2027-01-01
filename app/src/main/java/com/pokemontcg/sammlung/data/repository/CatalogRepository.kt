@@ -216,7 +216,9 @@ class CatalogRepository(private val db: AppDatabase) {
         maxPrice: Double?,
         limit: Int
     ): SimpleSQLiteQuery {
-        val ftsQuery = sanitizeFtsQuery(query)
+        val tokens = query.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        // Fallback: empty after split (only whitespace/punct) -> use old whole-query logic
+        val useTokens = tokens.isNotEmpty() && tokens.size > 1
         val sql = StringBuilder()
         sql.append("SELECT c.id AS cardId, MIN(cp.dexId) AS dexId FROM cards c ")
         sql.append("LEFT JOIN card_pokemon cp ON c.id = cp.cardId WHERE ")
@@ -231,16 +233,41 @@ class CatalogRepository(private val db: AppDatabase) {
             sql.append("c.marketPrice IS NOT NULL AND c.marketPrice <= ? AND ")
             args.add(maxPrice)
         }
-        // FTS prefix + number fallback; guard empty ftsQuery (e.g. query was only punctuation)
-        if (ftsQuery.isNotEmpty()) {
-            sql.append("(? = '' OR c.rowid IN (SELECT docid FROM cards_fts WHERE cards_fts MATCH ?) OR LOWER(c.number) LIKE '%' || LOWER(?) || '%') ")
-            args.add(query)
-            args.add(ftsQuery)
-            args.add(query)
+        if (useTokens) {
+            // Per-token search: each token must appear in at least one searchable column
+            // (FTS for name/set/abbreviation OR LIKE for number/setId/abbreviation).
+            // This makes "ME06 001/071" work: "ME06" matches setAbbreviation, "001" matches number.
+            tokens.forEachIndexed { idx, token ->
+                val ftsToken = sanitizeFtsQuery(token)
+                if (ftsToken.isNotEmpty()) {
+                    sql.append("(c.rowid IN (SELECT docid FROM cards_fts WHERE cards_fts MATCH ?) OR LOWER(c.number) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(c.setAbbreviation,'')) LIKE '%' || LOWER(?) || '%' OR LOWER(c.setId) LIKE '%' || LOWER(?) || '%')")
+                    args.add(ftsToken)
+                    args.add(token)
+                    args.add(token)
+                    args.add(token)
+                } else {
+                    sql.append("(LOWER(c.number) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(c.setAbbreviation,'')) LIKE '%' || LOWER(?) || '%' OR LOWER(c.setId) LIKE '%' || LOWER(?) || '%')")
+                    args.add(token)
+                    args.add(token)
+                    args.add(token)
+                }
+                if (idx < tokens.lastIndex) sql.append(" AND ")
+                else sql.append(" ")
+            }
         } else {
-            sql.append("(? = '' OR LOWER(c.number) LIKE '%' || LOWER(?) || '%') ")
-            args.add(query)
-            args.add(query)
+            val ftsQuery = sanitizeFtsQuery(query)
+            if (ftsQuery.isNotEmpty()) {
+                sql.append("(c.rowid IN (SELECT docid FROM cards_fts WHERE cards_fts MATCH ?) OR LOWER(c.number) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(c.setAbbreviation,'')) LIKE '%' || LOWER(?) || '%' OR LOWER(c.setId) LIKE '%' || LOWER(?) || '%') ")
+                args.add(ftsQuery)
+                args.add(query)
+                args.add(query)
+                args.add(query)
+            } else {
+                sql.append("(LOWER(c.number) LIKE '%' || LOWER(?) || '%' OR LOWER(COALESCE(c.setAbbreviation,'')) LIKE '%' || LOWER(?) || '%' OR LOWER(c.setId) LIKE '%' || LOWER(?) || '%') ")
+                args.add(query)
+                args.add(query)
+                args.add(query)
+            }
         }
         sql.append("GROUP BY c.id ")
         sql.append("ORDER BY CASE WHEN MIN(cp.dexId) IS NULL THEN 1 ELSE 0 END, MIN(cp.dexId) ASC, ")

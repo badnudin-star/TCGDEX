@@ -46,9 +46,11 @@ import com.pokemontcg.sammlung.data.model.PokemonCardGroup
 import com.pokemontcg.sammlung.data.model.GenerationModel
 import com.pokemontcg.sammlung.data.model.RarityGrouper
 import com.pokemontcg.sammlung.data.model.RarityGroupLocalization
+import com.pokemontcg.sammlung.data.model.rawCardId
 import com.pokemontcg.sammlung.data.export.WishlistCsvExporter
 import com.pokemontcg.sammlung.data.export.WishlistJsonExporter
 import com.pokemontcg.sammlung.data.export.WishlistTextExporter
+import com.pokemontcg.sammlung.util.buildBestImageMap
 import com.pokemontcg.sammlung.ui.components.CardImageDialog
 import com.pokemontcg.sammlung.ui.components.TcgImage
 import com.pokemontcg.sammlung.ui.sets.setLabelWithAbbreviation
@@ -115,6 +117,8 @@ fun WishlistScreen(
     val sortedList = remember(uiState.wishlist, uiState.cardMap, currentSort) {
         sortWishlist(uiState.wishlist, uiState.cardMap, currentSort)
     }
+    // Asian fallback: same artwork's English image when the wish's language print has no image
+    val bestImageByRawId = remember(uiState.cardMap) { buildBestImageMap(uiState.cardMap.values) }
 
     fun buildExportText(): String {
         val dateText = SimpleDateFormat("dd.MM.yyyy", Locale.GERMANY).format(Date())
@@ -263,8 +267,9 @@ fun WishlistScreen(
     }
 
     enlargedCard?.let { card ->
+        val bestLarge = bestImageByRawId[rawCardId(card.id)] ?: card.largeImageUrl ?: card.imageUrl
         CardImageDialog(
-            imageUrl = card.largeImageUrl ?: card.imageUrl,
+            imageUrl = bestLarge,
             contentDescription = stringResource(
                 R.string.ui_card_image_description,
                 card.name,
@@ -453,6 +458,7 @@ private fun WishlistListTab(
 ) {
     val context = LocalContext.current
     val enlargeLabel = stringResource(R.string.wishlist_card_image_enlarge)
+    val bestImageByRawId = remember(cardMap) { buildBestImageMap(cardMap.values) }
 
     if (wishlist.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
@@ -488,7 +494,7 @@ private fun WishlistListTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TcgImage(
-                            model = card?.imageUrl,
+                            model = card?.let { bestImageByRawId[rawCardId(it.id)] ?: it.imageUrl ?: it.largeImageUrl },
                             contentDescription = card?.let {
                                 stringResource(R.string.ui_card_image_description, it.name, it.number, it.setName)
                             } ?: stringResource(R.string.ui_card_id_description, wish.cardId),
