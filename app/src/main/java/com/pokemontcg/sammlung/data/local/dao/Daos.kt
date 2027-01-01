@@ -13,6 +13,9 @@ interface PokemonDao {
     @Query("SELECT * FROM pokemon WHERE dexId = :dexId LIMIT 1")
     suspend fun getPokemonByDexId(dexId: Int): PokemonEntity?
 
+    @Query("SELECT * FROM pokemon WHERE dexId = :dexId LIMIT 1")
+    fun observePokemonByDexId(dexId: Int): kotlinx.coroutines.flow.Flow<PokemonEntity?>
+
     @Query("SELECT COUNT(*) FROM pokemon")
     suspend fun getPokemonCount(): Int
 
@@ -35,6 +38,8 @@ interface SetDao {
     fun getAllSets(): Flow<List<SetEntity>>
     @Query("SELECT COUNT(*) FROM sets")
     fun observeSetCount(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM sets")
+    suspend fun getSetCount(): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(sets: List<SetEntity>)
     @Query("SELECT * FROM sets WHERE id = :setId LIMIT 1")
@@ -97,6 +102,27 @@ interface CardDao {
     suspend fun getCardsByIds(cardIds: List<String>): List<CardEntity>
     @Query("SELECT setId, COUNT(*) AS count FROM cards GROUP BY setId")
     suspend fun getCardCountsBySet(): List<SetCardCount>
+
+    /** Per-language counts: a set's printed total describes ONE language, so progress and
+     *  completeness must compare against a single language, not the sum over all prints. */
+    @Query("SELECT setId, language, COUNT(*) AS count FROM cards GROUP BY setId, language")
+    suspend fun getCardCountsBySetAndLanguage(): List<SetLanguageCardCount>
+
+    @Query("SELECT COUNT(*) FROM cards")
+    suspend fun getCardCount(): Int
+
+    @Query("SELECT COUNT(*) FROM cards WHERE imageUrl IS NULL OR imageUrl = ''")
+    suspend fun countCardsWithoutImages(): Int
+
+    @Query("SELECT COUNT(*) FROM cards WHERE marketPrice IS NULL OR marketPrice <= 0.0")
+    suspend fun countCardsWithoutPrice(): Int
+
+    @Query("SELECT language AS language, COUNT(*) AS count FROM cards GROUP BY language")
+    suspend fun getCardCountsByLanguage(): List<LanguageCardCount>
+
+    /** Ids only — diagnostics/import previews should not materialise every catalog entity. */
+    @Query("SELECT id FROM cards")
+    suspend fun getAllCardIdsOnly(): List<String>
     @Query("SELECT * FROM cards WHERE setId = :setId ORDER BY COALESCE(setReleaseDate, '') DESC, setName COLLATE NOCASE ASC, CASE WHEN sortNumber = 0 THEN 9999 ELSE sortNumber END ASC, number COLLATE NOCASE ASC")
     suspend fun getCardsForSetOnce(setId: String): List<CardEntity>
 
@@ -205,6 +231,10 @@ interface PokemonNameDao {
 data class SetIdName(val setId: String, val setName: String, val releaseDate: String = "")
 
 data class SetCardCount(val setId: String, val count: Int)
+
+data class SetLanguageCardCount(val setId: String, val language: String, val count: Int)
+
+data class LanguageCardCount(val language: String, val count: Int)
 
 /** One language a set exists in, derived from the language prints of its cards. */
 data class SetLanguageRow(val setId: String, val language: String)

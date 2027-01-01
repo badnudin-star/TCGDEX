@@ -10,7 +10,7 @@ import org.junit.Test
 
 class SetProgressTest {
 
-    private fun card(id: String, setId: String): CardEntity = CardEntity(
+    private fun card(id: String, setId: String, language: String = "de"): CardEntity = CardEntity(
         id = id,
         name = "Pikachu",
         supertype = "Pokémon",
@@ -26,7 +26,7 @@ class SetProgressTest {
         trendPrice = null,
         nationalPokedexNumber = 25,
         subtypes = null,
-        language = "de"
+        language = language
     )
 
     private fun userCard(cardId: String, language: String): UserCardEntityV2 = UserCardEntityV2(
@@ -127,6 +127,40 @@ class SetProgressTest {
         val all = ownedCardIdsBySet(userCards, cardsMap, null)
         assertEquals(setOf("c1", "c2"), all["set-a"])
         assertEquals(setOf("c3"), all["set-b"])
+    }
+
+    @Test
+    fun testLanguageVariantsOfOneArtworkCountAsOneSlot() {
+        val cardsMap = mapOf(
+            "base1-1" to card("base1-1", "set-a", language = "de"),
+            "en:base1-1" to card("en:base1-1", "set-a", language = "en"),
+            "base1-2" to card("base1-2", "set-a", language = "de")
+        )
+        val userCards = listOf(
+            userCard("base1-1", "de"),
+            userCard("en:base1-1", "en"),
+            userCard("base1-2", "de")
+        )
+
+        val owned = ownedCardIdsBySet(userCards, cardsMap, null)
+
+        // de + en print of base1-1 collapse to the raw id: 2 slots, not 3.
+        assertEquals(setOf("base1-1", "base1-2"), owned["set-a"])
+    }
+
+    @Test
+    fun testMaxCatalogCountBySetUsesLargestSingleLanguage() {
+        val counts = maxCatalogCountBySet(
+            listOf(
+                "base1" to 80,   // de (incomplete: printed total is 102)
+                "base1" to 102,  // en (complete)
+                "base1" to 40,   // ja
+                "xy1" to 146
+            )
+        )
+
+        assertEquals(102, counts["base1"])
+        assertEquals(146, counts["xy1"])
     }
 
     @Test

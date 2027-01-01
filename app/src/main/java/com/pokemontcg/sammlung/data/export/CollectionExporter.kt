@@ -22,6 +22,10 @@ object CollectionExporter {
 
     private val gson: Gson = GsonBuilder().setPrettyPrinting().create()
 
+    /** Row markers of the CSV backup format (column `entryType`, absent in legacy files). */
+    private const val CSV_ENTRY_CARD = "CARD"
+    private const val CSV_ENTRY_WISHLIST = "WISHLIST"
+
     fun exportToJsonString(
         userCards: List<UserCardEntityV2>,
         wishlist: List<WishlistEntity> = emptyList()
@@ -67,9 +71,15 @@ object CollectionExporter {
         userCards: List<UserCardEntityV2>,
         wishlist: List<WishlistEntity> = emptyList()
     ): String {
-        AppLogger.log("CollectionExporter", "CSV Export gestartet: ${userCards.size} Karten")
+        AppLogger.log(
+            "CollectionExporter",
+            "CSV Export gestartet: ${userCards.size} Karten, ${wishlist.size} Wunschliste"
+        )
         val sb = StringBuilder()
-        sb.append("cardId;language;quantity;condition;category;isPrimary;pokemonDexId;notes;gradingCompany;grade;certNumber;addedAt\n")
+        // `entryType`/`targetPrice` were appended at the end (additive, schemaVersion stays 2):
+        // older files without them import as plain CARD rows, and the wishlist travels in the
+        // same file instead of being silently dropped like before.
+        sb.append("cardId;language;quantity;condition;category;isPrimary;pokemonDexId;notes;gradingCompany;grade;certNumber;addedAt;entryType;targetPrice\n")
         for (card in userCards) {
             listOf(
                 card.cardId,
@@ -83,10 +93,66 @@ object CollectionExporter {
                 card.gradingCompany.orEmpty(),
                 card.grade.orEmpty(),
                 card.certNumber.orEmpty(),
-                card.addedAt.toString()
+                card.addedAt.toString(),
+                CSV_ENTRY_CARD,
+                ""
+            ).joinTo(sb, separator = ";", postfix = "\n") { value -> csvField(value) }
+        }
+        for (wish in wishlist) {
+            listOf(
+                wish.cardId,
+                "",
+                "",
+                "",
+                "",
+                "false",
+                "0",
+                wish.notes.orEmpty(),
+                "",
+                "",
+                "",
+                wish.addedAt.toString(),
+                CSV_ENTRY_WISHLIST,
+                wish.targetPrice?.toString().orEmpty()
             ).joinTo(sb, separator = ";", postfix = "\n") { value -> csvField(value) }
         }
         return sb.toString()
+    }
+
+    /**
+     * One-file backup for the file picker: the canonical JSON (full restore), the CSV for
+     * spreadsheets/human readers, and a small info text with format versions. The JSON inside
+     * is the source of truth — unlike the old standalone CSV it carries the wishlist too.
+     */
+    fun exportToZipBytes(
+        userCards: List<UserCardEntityV2>,
+        wishlist: List<WishlistEntity> = emptyList()
+    ): ByteArray {
+        AppLogger.log(
+            "CollectionExporter",
+            "ZIP Export gestartet: ${userCards.size} Karten, ${wishlist.size} Wunschliste"
+        )
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            fun entry(name: String, content: String) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(content.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+            entry("tcg-sammlung.json", exportToJsonString(userCards, wishlist))
+            entry("tcg-sammlung.csv", "\uFEFF" + exportToCsvString(userCards, wishlist))
+            entry(
+                "backup-info.txt",
+                "TCG Sammlung Backup\n" +
+                    "schemaVersion=2\n" +
+                    "appVersion=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n" +
+                    "exportedAt=${java.time.format.DateTimeFormatter.ISO_INSTANT.format(java.time.Instant.now())}\n" +
+                    "cards=${userCards.size}\n" +
+                    "wishlist=${wishlist.size}\n" +
+                    "Restore with: Einstellungen -> Sammlung importieren (tcg-sammlung.json)\n"
+            )
+        }
+        return out.toByteArray()
     }
 
     private fun csvField(value: String): String = "\"${value.replace("\"", "\"\"")}\""
@@ -199,14 +265,48 @@ object CollectionExporter {
         val dexIdx = headerCols.indexOf("pokemondexid")
         val notesIdx = headerCols.indexOf("notes")
         val addedIdx = headerCols.indexOf("addedat")
+        // Optional v2 columns: files written before the wishlist travelled in the CSV have
+        // neither header, and every row then defaults to a plain collection card.
+        val entryTypeIdx = headerCols.indexOf("entrytype")
+        val targetPriceIdx = headerCols.indexOf("targetprice")
 
         val items = mutableListOf<ExportedUserCardItem>()
+        val wishlistItems = mutableListOf<ExportedWishlistItem>()
 
         for (cols in records.drop(1)) {
             if (cols.size != headerCols.size) throw CollectionExportException(R.string.import_error_invalid_format)
 
             val cardId = cols[cardIdIdx].trim()
             if (cardId.isBlank()) throw CollectionExportException(R.string.import_error_invalid_format)
+
+            val entryType = if (entryTypeIdx != -1 && entryTypeIdx < cols.size) {
+                cols[entryTypeIdx].trim().uppercase()
+            } else {
+                CSV_ENTRY_CARD
+            }
+            if (entryType == CSV_ENTRY_WISHLIST) {
+                val wishNotes = if (notesIdx != -1 && notesIdx < cols.size) cols[notesIdx].trim().ifBlank { null } else null
+                // Fallback "now" (like the entity default), not -1: validateExportData rejects
+                // negative timestamps, and a hand-edited CSV must not fail the whole import
+                // over one wish row's date cell.
+                val wishAddedAt = if (addedIdx != -1 && addedIdx < cols.size) cols[addedIdx].trim().toLongOrNull() ?: System.currentTimeMillis() else System.currentTimeMillis()
+                val targetText = if (targetPriceIdx != -1 && targetPriceIdx < cols.size) cols[targetPriceIdx].trim() else ""
+                val targetPrice = if (targetText.isBlank()) {
+                    null
+                } else {
+                    targetText.toDoubleOrNull()
+                        ?: throw CollectionExportException(R.string.import_error_invalid_format)
+                }
+                wishlistItems.add(
+                    ExportedWishlistItem(
+                        cardId = cardId,
+                        targetPrice = targetPrice,
+                        notes = wishNotes,
+                        addedAt = wishAddedAt
+                    )
+                )
+                continue
+            }
 
             val language = if (langIdx != -1 && langIdx < cols.size) cols[langIdx].trim() else ""
             val quantity = if (qtyIdx != -1 && qtyIdx < cols.size) cols[qtyIdx].trim().toIntOrNull() ?: 0 else 0
@@ -242,7 +342,7 @@ object CollectionExporter {
             )
         }
 
-        if (items.isEmpty()) {
+        if (items.isEmpty() && wishlistItems.isEmpty()) {
             throw CollectionExportException(R.string.import_error_invalid_format)
         }
 
@@ -251,7 +351,7 @@ object CollectionExporter {
             exportedAt = DateTimeFormatter.ISO_INSTANT.format(Instant.now()),
             appVersion = BuildConfig.VERSION_NAME,
             items = items,
-            wishlist = emptyList()
+            wishlist = wishlistItems
         )
         validateExportData(data)
         return data
@@ -511,7 +611,11 @@ object CollectionExporter {
             gradingCompany = importedGrading.gradingCompany ?: existing.gradingCompany,
             grade = importedGrading.grade ?: existing.grade,
             certNumber = importedGrading.certNumber ?: existing.certNumber,
-            isPrimary = isPrimaryEffective
+            // An older backup that predates a favourite marking must not silently demote
+            // the current Lieblingskarte; MERGE_ADD already behaved this way, overwrite
+            // now matches it (a competing *effective* primary still cannot arise because
+            // shouldKeepImportedPrimary already guards the hand-over).
+            isPrimary = isPrimaryEffective || existing.isPrimary
         )
         ExportMergeStrategy.MERGE_ADD -> existing.copy(
             quantity = existing.quantity + item.quantity,

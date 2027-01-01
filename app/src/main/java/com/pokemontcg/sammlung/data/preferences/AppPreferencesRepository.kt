@@ -27,7 +27,7 @@ class AppPreferencesRepository(
         val KEY_WIFI_ONLY = booleanPreferencesKey("wifi_only_updates")
         val KEY_SHOW_EN_NAMES = booleanPreferencesKey("show_english_names")
         val KEY_PREFERRED_LANGUAGE = stringPreferencesKey("preferred_language")
-        val KEY_CURRENCY_SOURCE = stringPreferencesKey("currency_source")
+        val KEY_LAST_EXPORT_AT = longPreferencesKey("last_export_at")
         val KEY_COLLAPSED_GENERATIONS = stringSetPreferencesKey("collapsed_generations")
         val KEY_PRICE_ALERTS_ENABLED = booleanPreferencesKey("price_alerts_enabled")
         val KEY_PRICE_ALERT_THRESHOLD = intPreferencesKey("price_alert_threshold_percent")
@@ -60,8 +60,9 @@ class AppPreferencesRepository(
         prefs[KEY_PREFERRED_LANGUAGE] ?: "de"
     }
 
-    val currencySourceFlow: Flow<String> = dataStore.data.map { prefs ->
-        prefs[KEY_CURRENCY_SOURCE] ?: "EUR_CARDMARKET"
+    /** Timestamp of the last successful collection export (JSON/CSV/ZIP), 0 = never. */
+    val lastExportAtFlow: Flow<Long> = dataStore.data.map { prefs ->
+        prefs[KEY_LAST_EXPORT_AT] ?: 0L
     }
 
     val collapsedGenerationsFlow: Flow<Set<Int>> = dataStore.data.map { prefs ->
@@ -152,10 +153,8 @@ class AppPreferencesRepository(
         }
     }
 
-    suspend fun setCurrencySource(currencySource: String) {
-        dataStore.edit { prefs ->
-            prefs[KEY_CURRENCY_SOURCE] = currencySource
-        }
+    suspend fun setLastExportAt(timestamp: Long) {
+        dataStore.edit { it[KEY_LAST_EXPORT_AT] = timestamp.coerceAtLeast(0L) }
     }
 
     suspend fun setCollapsedGenerations(collapsed: Set<Int>) {

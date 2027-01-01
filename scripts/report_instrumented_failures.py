@@ -58,8 +58,14 @@ def collect_failures(paths: list[str]) -> list[tuple[str, str, str]]:
 
 def first_stack_lines(stack: str, limit: int = 4) -> str:
     lines = [line.strip() for line in stack.splitlines() if line.strip()]
+    # Keep the exception header (e.g. "java.lang.AssertionError: ... got Error(...)"):
+    # it carries the actual failure message, which the app-frame excerpt would drop.
+    header = lines[0] if lines and not lines[0].startswith("at ") else None
     app_lines = [line for line in lines if "com.pokemontcg.sammlung" in line]
-    return " / ".join((app_lines or lines)[:limit])
+    picked = (app_lines or lines)[:limit]
+    if header and header not in picked and limit > 0:
+        picked = [header, *picked[: limit - 1]]
+    return " / ".join(picked)
 
 
 def write_summary(failures: list[tuple[str, str, str]]) -> None:

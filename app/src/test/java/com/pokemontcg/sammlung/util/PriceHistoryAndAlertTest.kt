@@ -244,4 +244,69 @@ class PriceHistoryAndAlertTest {
             )
         )
     }
+
+    private fun wish(cardId: String, target: Double?) =
+        com.pokemontcg.sammlung.data.local.user.WishlistEntity(
+            cardId = cardId, targetPrice = target, notes = null, addedAt = now
+        )
+
+    @Test
+    fun testFindNewlyReachedTargetsDetectsCrossing() {
+        val history = listOf(
+            point(1, "c1", 30.0, 2),
+            point(2, "c1", 24.0, 0),
+            point(3, "c2", 10.0, 1),
+            point(4, "c2", 9.0, 0)
+        )
+
+        val reached = findNewlyReachedTargets(
+            history,
+            listOf(wish("c1", 25.0), wish("c2", 5.0)),
+            now
+        )
+
+        assertEquals(1, reached.size)
+        assertEquals("c1", reached.single().cardId)
+        assertEquals(24.0, reached.single().currentPrice, 0.001)
+        assertEquals(25.0, reached.single().targetPrice, 0.001)
+    }
+
+    @Test
+    fun testFindNewlyReachedTargetsDoesNotRenotifyOrUseStalePoints() {
+        // Already below target in the previous point: not a new crossing.
+        val alreadyBelow = listOf(point(1, "c1", 20.0, 1), point(2, "c1", 19.0, 0))
+        assertTrue(findNewlyReachedTargets(alreadyBelow, listOf(wish("c1", 25.0)), now).isEmpty())
+
+        // Crossing happened, but the newest point is older than the freshness window.
+        val stale = listOf(point(1, "c1", 30.0, 3), point(2, "c1", 20.0, 2))
+        assertTrue(findNewlyReachedTargets(stale, listOf(wish("c1", 25.0)), now).isEmpty())
+
+        // No target set, empty wishlist, unknown card: never a hit.
+        val history = listOf(point(1, "c1", 1.0, 0))
+        assertTrue(findNewlyReachedTargets(history, listOf(wish("c1", null)), now).isEmpty())
+        assertTrue(findNewlyReachedTargets(history, emptyList(), now).isEmpty())
+        assertTrue(findNewlyReachedTargets(history, listOf(wish("unknown", 99.0)), now).isEmpty())
+    }
+
+    @Test
+    fun testFindNewlyReachedTargetsFirstPointBelowTargetCounts() {
+        val history = listOf(point(1, "c1", 10.0, 0))
+
+        val reached = findNewlyReachedTargets(history, listOf(wish("c1", 12.0)), now)
+
+        assertEquals(1, reached.size)
+    }
+
+    @Test
+    fun testFilterHistoryForCards() {
+        val history = listOf(
+            point(1, "c1", 10.0, 1),
+            point(2, "c2", 20.0, 1),
+            point(3, "c1", 11.0, 0)
+        )
+
+        assertEquals(2, filterHistoryForCards(history, setOf("c1")).size)
+        assertTrue(filterHistoryForCards(history, emptySet()).isEmpty())
+        assertEquals(3, filterHistoryForCards(history, setOf("c1", "c2")).size)
+    }
 }

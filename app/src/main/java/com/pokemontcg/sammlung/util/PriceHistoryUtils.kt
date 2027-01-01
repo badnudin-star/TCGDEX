@@ -72,6 +72,13 @@ fun buildValueSeries(
 }
 
 
+/** Narrows the full price history to the given cards (e.g. one Pokémon's owned prints). */
+fun filterHistoryForCards(
+    history: List<PriceHistoryEntity>,
+    cardIds: Set<String>
+): List<PriceHistoryEntity> =
+    if (cardIds.isEmpty()) emptyList() else history.filter { it.cardId in cardIds }
+
 /** Records a point when the price changes or the last point is at least 20 hours old. */
 fun shouldRecordPricePoint(
     latestPrice: Double?,

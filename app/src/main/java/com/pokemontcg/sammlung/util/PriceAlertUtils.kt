@@ -48,6 +48,46 @@ fun findPriceChanges(
     }.sortedByDescending { abs(it.changePercent) }
 }
 
+/** A wishlist card whose market price has fallen to (or below) its target price. */
+data class TargetReached(
+    val cardId: String,
+    val targetPrice: Double,
+    val currentPrice: Double
+)
+
+/** How long a price point may be stale and still count as "just reached" its target. */
+const val TARGET_REACHED_FRESHNESS_MS = 36L * 60L * 60L * 1000L
+
+/**
+ * Wishlist wishes whose target price was *newly* reached by the newest recorded point:
+ * the latest point is fresh (within [TARGET_REACHED_FRESHNESS_MS]) and at/below target,
+ * while the point before it was still above target (or there is no point before it, e.g.
+ * the wish was added when the card already was cheap). Requiring the crossing prevents
+ * the nightly job from re-notifying about the same reached target every day.
+ */
+fun findNewlyReachedTargets(
+    history: List<PriceHistoryEntity>,
+    wishlist: List<com.pokemontcg.sammlung.data.local.user.WishlistEntity>,
+    now: Long = System.currentTimeMillis()
+): List<TargetReached> {
+    if (wishlist.isEmpty() || history.isEmpty()) return emptyList()
+    val historyByCard = history.groupBy { it.cardId }
+    return wishlist.mapNotNull { wish ->
+        val target = wish.targetPrice?.takeIf { it.isFinite() && it > 0.0 } ?: return@mapNotNull null
+        val points = historyByCard[wish.cardId]
+            ?.filter { it.marketPrice.isFinite() && it.marketPrice > 0.0 }
+            ?.sortedBy { it.timestamp }
+            ?.takeIf { it.isNotEmpty() }
+            ?: return@mapNotNull null
+        val latest = points.last()
+        if (latest.marketPrice > target) return@mapNotNull null
+        if (now - latest.timestamp > TARGET_REACHED_FRESHNESS_MS) return@mapNotNull null
+        val previous = points.getOrNull(points.lastIndex - 1)
+        if (previous != null && previous.marketPrice <= target) return@mapNotNull null
+        TargetReached(cardId = wish.cardId, targetPrice = target, currentPrice = latest.marketPrice)
+    }
+}
+
 /** Pure 24-hour cooldown and permission gate for the notification side effect. */
 fun canSendPriceAlert(
     settings: PriceAlertSettings,

@@ -82,8 +82,12 @@ android {
     }
 
     lint {
-        checkReleaseBuilds = false
-        abortOnError = false
+        // Errors must fail the build: with abortOnError=false they were printed and
+        // silently ignored (e.g. the unspecified receiver flag went unnoticed).
+        // checkReleaseBuilds=true so the release variant is linted as well; CI runs
+        // lintDebug/lintRelease explicitly and annotates every error.
+        checkReleaseBuilds = true
+        abortOnError = true
     }
 
     compileOptions {

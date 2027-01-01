@@ -89,6 +89,7 @@ fun SettingsScreen(
                     requireNotNull(context.contentResolver.openOutputStream(it)) { context.getString(R.string.ui_file_open_error) }.use { stream ->
                         stream.write(json.toByteArray(Charsets.UTF_8))
                     }
+                    viewModel.recordExport()
                     withContext(Dispatchers.Main) {
                         statusDialogMessage = msgExported.format(cards.size + wishlist.size)
                     }
@@ -117,11 +118,41 @@ fun SettingsScreen(
                     requireNotNull(context.contentResolver.openOutputStream(it)) { context.getString(R.string.ui_file_open_error) }.use { stream ->
                         stream.write((bom + csv).toByteArray(Charsets.UTF_8))
                     }
+                    viewModel.recordExport()
                     withContext(Dispatchers.Main) {
-                        statusDialogMessage = msgExported.format(cards.size)
+                        // The CSV carries card rows AND wishlist rows (entryType column).
+                        statusDialogMessage = msgExported.format(cards.size + wishlist.size)
                     }
                 } catch (e: Exception) {
                     AppLogger.log("SettingsScreen", context.getString(R.string.ui_settings_export_error_csv, e.message.orEmpty()))
+                    withContext(Dispatchers.Main) { statusDialogMessage = exportFailureMessage(e) }
+                }
+            }
+        }
+    }
+
+    val exportZipLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        uri?.let {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    val cards = collectionRepo.getAllUserCardsOnce()
+                    val wishlist = collectionRepo.getWishlistOnce()
+                    if (cards.isEmpty() && wishlist.isEmpty()) {
+                        withContext(Dispatchers.Main) { statusDialogMessage = msgNothingToExport }
+                        return@launch
+                    }
+                    val zip = CollectionExporter.exportToZipBytes(cards, wishlist)
+                    requireNotNull(context.contentResolver.openOutputStream(it)) { context.getString(R.string.ui_file_open_error) }.use { stream ->
+                        stream.write(zip)
+                    }
+                    viewModel.recordExport()
+                    withContext(Dispatchers.Main) {
+                        statusDialogMessage = msgExported.format(cards.size + wishlist.size)
+                    }
+                } catch (e: Exception) {
+                    AppLogger.log("SettingsScreen", "ZIP-Export fehlgeschlagen: ${e.message}")
                     withContext(Dispatchers.Main) { statusDialogMessage = exportFailureMessage(e) }
                 }
             }
@@ -134,8 +165,15 @@ fun SettingsScreen(
         uri?.let {
             scope.launch(Dispatchers.IO) {
                 try {
-                    val content = context.contentResolver.openInputStream(it)?.bufferedReader()?.use { reader -> reader.readText() }
-                        ?: throw IllegalArgumentException(msgReadError)
+                    val bytes = context.contentResolver.openInputStream(it)?.use { stream ->
+                        readImportBytesLimited(stream, MAX_IMPORT_BYTES)
+                    } ?: throw IllegalArgumentException(msgReadError)
+                    // The ZIP backup is restorable too: its JSON entry is the import payload.
+                    val content = if (bytes.size >= 2 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte()) {
+                        extractJsonFromZip(bytes) ?: throw IllegalArgumentException(msgReadError)
+                    } else {
+                        bytes.toString(Charsets.UTF_8)
+                    }
                     val exportData = CollectionExporter.parseExportJson(content)
                     val existing = collectionRepo.getAllUserCardsOnce()
                     val validIds = catalogRepo.getAllCardIds()
@@ -447,6 +485,7 @@ fun SettingsScreen(
                             )
                         }
                         Text(stringResource(R.string.settings_price_alert_permission_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.settings_target_alert_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
@@ -489,7 +528,32 @@ fun SettingsScreen(
                         }
                         OutlinedButton(
                             onClick = {
-                                importLauncher.launch(arrayOf("application/json", "text/csv"))
+                                scope.launch(Dispatchers.IO) {
+                                    val hasContent = collectionRepo.getAllUserCardsOnce().isNotEmpty() || collectionRepo.getWishlistOnce().isNotEmpty()
+                                    withContext(Dispatchers.Main) {
+                                        if (hasContent) exportZipLauncher.launch("tcg-sammlung-${LocalDate.now()}.zip")
+                                        else statusDialogMessage = msgNothingToExport
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.settings_export_zip))
+                        }
+                        if (uiState.lastExportAt > 0L) {
+                            val lastExportText = remember(uiState.lastExportAt) {
+                                java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.GERMANY)
+                                    .format(java.util.Date(uiState.lastExportAt))
+                            }
+                            Text(
+                                stringResource(R.string.settings_last_export, lastExportText),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                importLauncher.launch(arrayOf("application/json", "text/csv", "application/zip"))
                             },
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -524,4 +588,41 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+/** Hard cap for user-picked import files (20 MB): a collection backup is far smaller,
+ *  and an unbounded read would OOM on a stray huge file. */
+private const val MAX_IMPORT_BYTES = 20 * 1024 * 1024L
+
+private fun readImportBytesLimited(stream: java.io.InputStream, maxBytes: Long): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    var total = 0L
+    while (true) {
+        val read = stream.read(buffer)
+        if (read < 0) break
+        total += read
+        if (total > maxBytes) {
+            throw IllegalArgumentException("Importdatei zu groß (max. ${maxBytes / (1024 * 1024)} MB)")
+        }
+        out.write(buffer, 0, read)
+    }
+    return out.toByteArray()
+}
+
+/** Text of the JSON entry inside a ZIP backup ("tcg-sammlung.json" preferred), or null. */
+private fun extractJsonFromZip(bytes: ByteArray): String? {
+    var fallback: String? = null
+    java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+        var entry = zip.nextEntry
+        while (entry != null) {
+            if (entry.name.endsWith(".json", ignoreCase = true)) {
+                val text = zip.readBytes().toString(Charsets.UTF_8)
+                if (entry.name == "tcg-sammlung.json") return text
+                if (fallback == null) fallback = text
+            }
+            entry = zip.nextEntry
+        }
+    }
+    return fallback
 }

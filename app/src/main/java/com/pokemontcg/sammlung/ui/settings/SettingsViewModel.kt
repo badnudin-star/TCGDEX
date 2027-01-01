@@ -17,7 +17,8 @@ data class SettingsUiState(
     val wifiOnly: Boolean = true,
     val showEnglishNames: Boolean = false,
     val preferredLanguage: String = "de",
-    val currencySource: String = "EUR_CARDMARKET",
+    /** Last successful backup export; 0 = never exported yet. */
+    val lastExportAt: Long = 0L,
     val priceAlertsEnabled: Boolean = false,
     val dailyPriceReportEnabled: Boolean = true,
     val priceAlertThresholdPercent: Int = 10,
@@ -28,8 +29,7 @@ data class SettingsUiState(
 
 private data class SettingsCore(
     val wifiOnly: Boolean,
-    val preferredLanguage: String,
-    val currencySource: String
+    val preferredLanguage: String
 )
 
 class SettingsViewModel(
@@ -40,10 +40,9 @@ class SettingsViewModel(
 
     private val corePreferences = combine(
         preferencesRepository.wifiOnlyFlow,
-        preferencesRepository.preferredLanguageFlow,
-        preferencesRepository.currencySourceFlow
-    ) { wifi, lang, currency ->
-        SettingsCore(wifi, lang, currency)
+        preferencesRepository.preferredLanguageFlow
+    ) { wifi, lang ->
+        SettingsCore(wifi, lang)
     }
 
     private data class AlertPreferences(
@@ -66,13 +65,14 @@ class SettingsViewModel(
         corePreferences,
         alertPreferences,
         catalogRepository.getAvailablePokemonNameLanguages(),
-        preferencesRepository.showEnglishNamesFlow
-    ) { core, alerts, languages, showEnglishNames ->
+        preferencesRepository.showEnglishNamesFlow,
+        preferencesRepository.lastExportAtFlow
+    ) { core, alerts, languages, showEnglishNames, lastExportAt ->
         SettingsUiState(
             wifiOnly = core.wifiOnly,
             showEnglishNames = showEnglishNames,
             preferredLanguage = core.preferredLanguage,
-            currencySource = core.currencySource,
+            lastExportAt = lastExportAt,
             priceAlertsEnabled = alerts.enabled,
             priceAlertThresholdPercent = alerts.thresholdPercent,
             priceAlertWindowDays = alerts.windowDays,
@@ -96,7 +96,16 @@ class SettingsViewModel(
         viewModelScope.launch {
             preferencesRepository.setWifiOnly(wifiOnly)
             // The nightly run is pinned to 03:00; only the network constraint is configurable.
-            UpdateScheduler.schedulePeriodicSync(context, wifiOnly)
+            // A constraint change must replace the periodic request — the regular schedule
+            // call uses KEEP and would silently ignore the new constraint.
+            UpdateScheduler.reschedulePeriodicSync(context, wifiOnly)
+        }
+    }
+
+    /** Stamps the backup section after a successful export (JSON/CSV/ZIP). */
+    fun recordExport() {
+        viewModelScope.launch {
+            preferencesRepository.setLastExportAt(System.currentTimeMillis())
         }
     }
 

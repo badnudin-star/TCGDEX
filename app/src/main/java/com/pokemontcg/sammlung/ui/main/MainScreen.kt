@@ -114,6 +114,15 @@ fun MainScreen(
                     label = { Text(stringResource(R.string.ui_set_fortschritt_601613)) }
                 )
             }
+        },
+        floatingActionButton = {
+            if (selectedTab == MainTab.POKEMONS) {
+                ExtendedFloatingActionButton(
+                    onClick = onNavigateToScanner,
+                    icon = { Icon(painterResource(R.drawable.ic_tcg_camera), contentDescription = null) },
+                    text = { Text(stringResource(R.string.ui_icon_scanner)) }
+                )
+            }
         }
     ) { padding ->
         Column(
