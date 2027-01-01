@@ -35,27 +35,38 @@ fun AppUpdateSection() {
     var statusText by rememberSaveable { mutableStateOf<String?>(null) }
     var isChecking by remember { mutableStateOf(false) }
     var isDownloading by rememberSaveable { mutableStateOf(false) }
+    // Nullable saver: the state itself is AppUpdateInfo?, so T must be inferred as the
+    // nullable type (a non-null saver makes `pendingUpdate = null` a compile error).
+    // Null saves as an empty map and restores back to null.
     val pendingUpdateSaver = remember {
-        mapSaver(
-            save = { info: AppUpdateManager.AppUpdateInfo ->
-                mapOf(
-                    "versionCode" to info.versionCode,
-                    "versionName" to info.versionName,
-                    "apkUrl" to info.apkUrl,
-                    "changelog" to info.changelog,
-                    "mandatory" to info.mandatory,
-                    "sha256" to info.sha256
-                )
+        mapSaver<AppUpdateManager.AppUpdateInfo?, Map<String, Any?>>(
+            save = { info ->
+                if (info == null) {
+                    emptyMap()
+                } else {
+                    mapOf(
+                        "versionCode" to info.versionCode,
+                        "versionName" to info.versionName,
+                        "apkUrl" to info.apkUrl,
+                        "changelog" to info.changelog,
+                        "mandatory" to info.mandatory,
+                        "sha256" to info.sha256
+                    )
+                }
             },
             restore = { saved ->
-                AppUpdateManager.AppUpdateInfo(
-                    versionCode = saved["versionCode"] as Int,
-                    versionName = saved["versionName"] as String,
-                    apkUrl = saved["apkUrl"] as String,
-                    changelog = saved["changelog"] as String?,
-                    mandatory = saved["mandatory"] as Boolean,
-                    sha256 = saved["sha256"] as String?
-                )
+                if (saved.isEmpty()) {
+                    null
+                } else {
+                    AppUpdateManager.AppUpdateInfo(
+                        versionCode = saved["versionCode"] as Int,
+                        versionName = saved["versionName"] as String,
+                        apkUrl = saved["apkUrl"] as String,
+                        changelog = saved["changelog"] as String?,
+                        mandatory = saved["mandatory"] as Boolean,
+                        sha256 = saved["sha256"] as String?
+                    )
+                }
             }
         )
     }
