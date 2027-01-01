@@ -104,12 +104,18 @@ jobs:
               if [ -f "$report" ]; then
                 python3 - "$report" <<'PY'
           import sys, xml.etree.ElementTree as ET
-          issues = ET.parse(sys.argv[1]).getroot().findall("issue")
+          from collections import Counter
+          root = ET.parse(sys.argv[1]).getroot()
+          issues = root.findall("issue")
+          sev = Counter(i.get("severity") for i in issues)
+          ids = Counter(i.get("id") for i in issues)
+          print(f"::error::{sys.argv[1]} Severities: {dict(sev)}")
+          print(f"::error::{sys.argv[1]} Top-IDs: {ids.most_common(15)}")
           for issue in issues:
-              if issue.get("severity") == "Error":
-                  loc = issue.find("location")
-                  where = f"{loc.get('file')}:{loc.get('line')}" if loc is not None else "?"
-                  print(f"::error file={loc.get('file') if loc is not None else ''},line={loc.get('line') if loc is not None else ''}::[{issue.get('id')}] {issue.get('message')} ({where})")
+              loc = issue.find("location")
+              where = f"{loc.get('file')}:{loc.get('line')}" if loc is not None else "?"
+              msg = (issue.get("message") or "")[:140]
+              print(f"::error::[{issue.get('severity')}/{issue.get('id')}] {msg} ({where})")
           PY
               fi
             done
