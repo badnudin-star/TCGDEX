@@ -8,18 +8,9 @@ if [[ ! -f "$mapping_file" ]]; then
 fi
 
 # Gson/Retrofit models are reflected at runtime; their names must survive R8.
+# (The former TCGdex DTOs were removed as dead code with the TCGdexApi cleanup;
+# only the PokéAPI surface remains in data.api.)
 classes=(
-  'com.pokemontcg.sammlung.data.api.TCGdexApi'
-  'com.pokemontcg.sammlung.data.api.CardBrief'
-  'com.pokemontcg.sammlung.data.api.CardData'
-  'com.pokemontcg.sammlung.data.api.SetDataBrief'
-  'com.pokemontcg.sammlung.data.api.SetData'
-  'com.pokemontcg.sammlung.data.api.SerieBrief'
-  'com.pokemontcg.sammlung.data.api.CardCount'
-  'com.pokemontcg.sammlung.data.api.Pricing'
-  'com.pokemontcg.sammlung.data.api.CardmarketPrice'
-  'com.pokemontcg.sammlung.data.api.TcgplayerPrice'
-  'com.pokemontcg.sammlung.data.api.PriceVariant'
   'com.pokemontcg.sammlung.data.api.PokeApi'
   'com.pokemontcg.sammlung.data.api.PokemonListResponse'
   'com.pokemontcg.sammlung.data.api.PokemonResult'
