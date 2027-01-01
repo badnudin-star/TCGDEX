@@ -21,8 +21,10 @@ data class SystemDataMetrics(
     val uniqueUserCardsCount: Int,
     val wishlistCount: Int,
     val priceHistoryCount: Int,
-    val appDbVersion: Int = 17,
-    val userDbVersion: Int = 2,
+    // Keep in sync with @Database(version = ...) in AppDatabase (22) / UserDatabase (3);
+    // calculateMetrics() always sets both explicitly.
+    val appDbVersion: Int = 22,
+    val userDbVersion: Int = 3,
     val unassignedUserCardsCount: Int = 0,
     val appDbIntegrityOk: Boolean = true,
     val userDbIntegrityOk: Boolean = true,
@@ -50,15 +52,16 @@ class DataCheckRepository(
     suspend fun getLastDataCheckResult(): String? = preferencesRepository.lastDataCheckResultFlow.first()
 
     suspend fun calculateMetrics(): SystemDataMetrics = withContext(Dispatchers.IO) {
-        val sets = appDb.setDao().getAllSets().first().size
-        val pokemon = appDb.pokemonDao().getAllPokemon().first().size
-        val allCards = appDb.cardDao().getAllCardsOnce()
-        val totalCards = allCards.size
+        // Aggregate in SQL instead of materialising the whole catalog: the full card table
+        // is six figures of entities that diagnostics only ever counted.
+        val sets = appDb.setDao().getSetCount()
+        val pokemon = appDb.pokemonDao().getPokemonCount()
+        val totalCards = appDb.cardDao().getCardCount()
         val catalogCards = totalCards
-        val cardsWithoutImages = allCards.count { it.imageUrl.isNullOrBlank() }
-        val cardsWithoutPrice = allCards.count { it.marketPrice == null || it.marketPrice <= 0.0 }
-        val cardsByLanguage = DataCheckCalculations.countCardsByLanguage(
-            allCards.map { it.language },
+        val cardsWithoutImages = appDb.cardDao().countCardsWithoutImages()
+        val cardsWithoutPrice = appDb.cardDao().countCardsWithoutPrice()
+        val cardsByLanguage = DataCheckCalculations.countCardsByLanguageCounts(
+            appDb.cardDao().getCardCountsByLanguage().associate { it.language to it.count },
             context.getString(R.string.diag_language_unknown)
         )
         val lastUpdateAt = appDb.lastUpdateDao().getLastUpdate()?.lastUpdateTimestamp ?: 0L
@@ -73,7 +76,7 @@ class DataCheckRepository(
         val wishlistCount = userDb.wishlistDao().getWishlistOnce().size
         val priceHistoryCount = userDb.priceHistoryDao().getAllHistoryOnce().size
 
-        val validCardIds = allCards.map { it.id }.toSet()
+        val validCardIds = appDb.cardDao().getAllCardIdsOnly().toSet()
         val unassignedCount = DataCheckCalculations.countUnassigned(userCards.map { it.cardId }, validCardIds)
 
         SystemDataMetrics(
@@ -87,6 +90,8 @@ class DataCheckRepository(
             uniqueUserCardsCount = uniqueUserCardsCount,
             wishlistCount = wishlistCount,
             priceHistoryCount = priceHistoryCount,
+            appDbVersion = 22,
+            userDbVersion = 3,
             unassignedUserCardsCount = unassignedCount,
             cardsByLanguage = cardsByLanguage,
             lastUpdateAt = lastUpdateAt,
@@ -102,21 +107,21 @@ class DataCheckRepository(
         var userDbOk = false
 
         try {
-            val appCursor = appDb.openHelper.writableDatabase.query("PRAGMA integrity_check")
-            if (appCursor.moveToFirst()) {
-                val result = appCursor.getString(0)
-                appDbOk = result.equals("ok", ignoreCase = true)
+            appDb.openHelper.writableDatabase.query("PRAGMA integrity_check").use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val result = cursor.getString(0)
+                    appDbOk = result.equals("ok", ignoreCase = true)
+                }
             }
-            appCursor.close()
         } catch (_: Exception) {}
 
         try {
-            val userCursor = userDb.openHelper.writableDatabase.query("PRAGMA integrity_check")
-            if (userCursor.moveToFirst()) {
-                val result = userCursor.getString(0)
-                userDbOk = result.equals("ok", ignoreCase = true)
+            userDb.openHelper.writableDatabase.query("PRAGMA integrity_check").use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val result = cursor.getString(0)
+                    userDbOk = result.equals("ok", ignoreCase = true)
+                }
             }
-            userCursor.close()
         } catch (_: Exception) {}
 
         val timestamp = System.currentTimeMillis()

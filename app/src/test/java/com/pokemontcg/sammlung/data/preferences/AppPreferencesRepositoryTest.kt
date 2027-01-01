@@ -17,7 +17,7 @@ class AppPreferencesRepositoryTest {
     fun testPreferencesKeysDefined() {
         assertNotNull(AppPreferencesRepository.KEY_WIFI_ONLY)
         assertNotNull(AppPreferencesRepository.KEY_PREFERRED_LANGUAGE)
-        assertNotNull(AppPreferencesRepository.KEY_CURRENCY_SOURCE)
+        assertNotNull(AppPreferencesRepository.KEY_LAST_EXPORT_AT)
         assertNotNull(AppPreferencesRepository.KEY_DAILY_PRICE_REPORT_ENABLED)
         assertNotNull(AppPreferencesRepository.KEY_DAILY_PRICE_REPORT_LAST_TIMESTAMP)
         assertNotNull(AppPreferencesRepository.KEY_COLLAPSED_GENERATIONS)
@@ -27,7 +27,7 @@ class AppPreferencesRepositoryTest {
 
         assertEquals("wifi_only_updates", AppPreferencesRepository.KEY_WIFI_ONLY.name)
         assertEquals("preferred_language", AppPreferencesRepository.KEY_PREFERRED_LANGUAGE.name)
-        assertEquals("currency_source", AppPreferencesRepository.KEY_CURRENCY_SOURCE.name)
+        assertEquals("last_export_at", AppPreferencesRepository.KEY_LAST_EXPORT_AT.name)
         assertEquals("daily_price_report_enabled", AppPreferencesRepository.KEY_DAILY_PRICE_REPORT_ENABLED.name)
         assertEquals(
             "daily_price_report_last_timestamp",
@@ -51,7 +51,7 @@ class AppPreferencesRepositoryTest {
 
         assertEquals(true, repository.wifiOnlyFlow.first())
         assertEquals("de", repository.preferredLanguageFlow.first())
-        assertEquals("EUR_CARDMARKET", repository.currencySourceFlow.first())
+        assertEquals(0L, repository.lastExportAtFlow.first())
         assertEquals(emptySet<Int>(), repository.collapsedGenerationsFlow.first())
         assertEquals(false, repository.priceAlertsEnabledFlow.first())
         // The nightly report ships enabled: the user wants to know daily whether values moved.
@@ -89,6 +89,7 @@ class AppPreferencesRepositoryTest {
         repository.setPriceAlertLastTimestamp(123L)
         repository.setDailyPriceReportEnabled(false)
         repository.setDailyPriceReportLastTimestamp(456L)
+        repository.setLastExportAt(789L)
 
         assertEquals(false, repository.wifiOnlyFlow.first())
         assertEquals("en", repository.preferredLanguageFlow.first())
@@ -99,6 +100,7 @@ class AppPreferencesRepositoryTest {
         assertEquals(123L, repository.priceAlertLastTimestampFlow.first())
         assertEquals(false, repository.dailyPriceReportEnabledFlow.first())
         assertEquals(456L, repository.dailyPriceReportLastTimestampFlow.first())
+        assertEquals(789L, repository.lastExportAtFlow.first())
         assertEquals(true, tempFile.exists())
     }
 

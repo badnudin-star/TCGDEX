@@ -35,6 +35,9 @@ class ResumableCatalogWorker(
 
     companion object {
         const val UNIQUE_WORK_NAME = "ResumableCatalogUpdateWork"
+
+        /** Legacy name of the pre-fix continuation work; kept so manual syncs can cancel
+         *  a still-enqueued continuation from an older app version. Do not enqueue anew. */
         const val CONTINUATION_WORK_NAME = "catalog_update_continue"
         const val SYNC_TAG = "catalog_sync"
         const val KEY_PROGRESS_MESSAGE = "progress_message"
@@ -131,6 +134,9 @@ class ResumableCatalogWorker(
 
             val unitSuccess = try {
                 executeUnit(unit, startTime, db, userDb, syncRepository, priceRepository, collectionRepository, preferencesRepository)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Cancellation is not a unit failure: abort without a FAILED checkpoint.
+                throw e
             } catch (e: Exception) {
                 AppLogger.log("ResumableCatalogWorker", "Fehler in Einheit $unit: ${e.message}")
                 false
@@ -327,6 +333,26 @@ class ResumableCatalogWorker(
                     "Täglicher Preisbericht: ${report.changedCardIds.size} Karten geändert, " +
                         "Wert ${report.totalValue}, versendet=$didReport"
                 )
+
+                // Wishlist target prices: notify once when a card newly falls to its target.
+                // The relevant history already covers wishlist cards and is fresh because
+                // recordPricePoints() ran at the start of this unit.
+                val reachedTargets = com.pokemontcg.sammlung.util.findNewlyReachedTargets(
+                    history = relevantHistory,
+                    wishlist = collectionRepository.getWishlistOnce(),
+                    now = recordedAt
+                )
+                if (reachedTargets.isNotEmpty()) {
+                    val notified = PriceAlertManager.sendTargetReachedNotification(
+                        context = applicationContext,
+                        reached = reachedTargets,
+                        cardNames = cardNames
+                    )
+                    AppLogger.log(
+                        "ResumableCatalogWorker",
+                        "Zielpreis erreicht: ${reachedTargets.map { it.cardId }}, versendet=$notified"
+                    )
+                }
                 true
             }
             else -> true
@@ -339,9 +365,13 @@ class ResumableCatalogWorker(
             .addTag(SYNC_TAG)
             .setInitialDelay(initialDelaySeconds, TimeUnit.SECONDS)
             .build()
+        // Same unique name as a manual sync, appended to the chain: previously the
+        // continuation lived under CONTINUATION_WORK_NAME, so a manual REPLACE could
+        // not cancel it and two catalog imports could run in parallel. APPEND_OR_REPLACE
+        // chains after the currently running slice and is cancelled together with it.
         WorkManager.getInstance(context).enqueueUniqueWork(
-            CONTINUATION_WORK_NAME,
-            ExistingWorkPolicy.REPLACE,
+            UNIQUE_WORK_NAME,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
         )
     }

@@ -11,6 +11,7 @@ import com.pokemontcg.sammlung.data.local.entities.SetEntity
 import com.pokemontcg.sammlung.data.local.entities.SourceAuditEntity
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.pokemontcg.sammlung.data.model.batchCardIds
+import com.pokemontcg.sammlung.data.model.maxCatalogCountBySet
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
@@ -94,6 +95,9 @@ class CatalogRepository(private val db: AppDatabase) {
     suspend fun getPokemonByDexId(dexId: Int): PokemonEntity? =
         db.pokemonDao().getPokemonByDexId(dexId)
 
+    fun observePokemonByDexId(dexId: Int): Flow<PokemonEntity?> =
+        db.pokemonDao().observePokemonByDexId(dexId)
+
     suspend fun getDexIdsForCard(cardId: String): List<Int> =
         db.cardPokemonDao().getDexIdsForCard(cardId)
 
@@ -117,8 +121,15 @@ class CatalogRepository(private val db: AppDatabase) {
     suspend fun getCardsByIdsBatched(cardIds: List<String>, batchSize: Int = 500): List<CardEntity> =
         batchCardIds(cardIds, batchSize).flatMap { batch -> db.cardDao().getCardsByIds(batch) }
 
+    /**
+     * Cards per set for ONE language (the largest single-language count): progress and the
+     * "catalog incomplete" flag compare against a set's printed total, which is defined
+     * per language — the old all-languages sum made that flag almost never fire.
+     */
     suspend fun getCardCountsBySet(): Map<String, Int> =
-        db.cardDao().getCardCountsBySet().associate { it.setId to it.count }
+        maxCatalogCountBySet(
+            db.cardDao().getCardCountsBySetAndLanguage().map { it.setId to it.count }
+        )
 
     /** All cards of one set ordered by card number, as a flow for the set detail screen. */
     fun getCardsForSet(setId: String): Flow<List<CardEntity>> = db.cardDao().getCardsForSet(setId)
@@ -132,7 +143,7 @@ class CatalogRepository(private val db: AppDatabase) {
             }
 
     suspend fun getAllCardIds(): Set<String> =
-        db.cardDao().getAllCardsOnce().map { it.id }.toSet()
+        db.cardDao().getAllCardIdsOnly().toSet()
 
     fun getSourceAudits(): Flow<List<SourceAuditEntity>> =
         db.sourceAuditDao().getAllSourceAudits()

@@ -31,9 +31,7 @@
     <string name="settings_app_update_downloading">Download läuft …</string>
     <string name="settings_app_update_download_complete">Download abgeschlossen — Installer wird geöffnet …</string>
     <string name="settings_app_update_install_permission_required">Für Updates muss „Unbekannte Apps installieren“ erlaubt werden.</string>
-    <string name="settings_app_update_open_settings">Einstellungen öffnen</string>
     <string name="settings_app_update_install">Installation starten</string>
-    <string name="settings_app_update_no_url">Keine APK-URL im Manifest</string>
     <string name="settings_app_update_downloading_hint">Download läuft — Benachrichtigung zeigt Fortschritt. Bei Abschluss öffnet sich der Installer.</string>
     <string name="settings_app_update_apk_not_found">APK nicht gefunden</string>
     <string name="settings_app_update_installer_failed">Installer konnte nicht geöffnet werden</string>
@@ -93,7 +91,6 @@
     <string name="scanner_torch_off">Licht aus</string>
     <string name="scanner_zoom_in">Vergrößern</string>
     <string name="scanner_zoom_out">Verkleinern</string>
-    <string name="scanner_zoom_level">Zoom %.1fx</string>
 
     <!-- Diagnostics -->
     <string name="diag_catalog_update_requires_app_update">Katalog-Update benötigt App-Update (Manifest-Schema %1$d, App-Schema %2$d).</string>
@@ -447,7 +444,6 @@
     <string name="ui_scanner_confirm_title">Karte zur Sammlung hinzufügen?</string>
     <string name="ui_scanner_confirm_text">%1$s · %2$s · Nr. %3$s</string>
     <string name="ui_scanner_pokemon_missing">Die Karte konnte keinem Pokémon im lokalen Katalog zugeordnet werden.</string>
-    <string name="ui_scanner_multiple_pokemon">Diese Karte zeigt mehrere Pokémon. Füge sie bitte über die passende Pokémon-Detailansicht hinzu.</string>
     <string name="ui_scanner_already_collected">Diese Karte ist für dieses Pokémon bereits in deiner Sammlung.</string>
     <string name="ui_scanner_added">%1$s wurde zur Sammlung hinzugefügt.</string>
     <string name="ui_scanner_add_to_collection">Zur Sammlung hinzufügen</string>
@@ -459,7 +455,6 @@
     <string name="scanner_mode_batch">Batch-Scan</string>
     <string name="scanner_mode_image">Bild-Fallback</string>
     <string name="scanner_roi_hint">Es wird nur der umrandete Bereich ausgelesen – weniger Fremdtext auf der Karte, präzisere Treffer.</string>
-    <string name="scanner_image_hint">Bei schlechtem Text nutzt der Scanner das Kartenbild (dHash) als Fallback.</string>
     <string name="scanner_batch_count">%1$d Karten gescannt</string>
     <string name="scanner_batch_last_added">Zuletzt: %1$s</string>
     <string name="scanner_batch_finish">Fertig</string>
@@ -481,7 +476,6 @@
     <string name="ui_scanner_primary_switch_confirm">Ersetzen</string>
     <string name="ui_scanner_primary_switch_keep">Behalten</string>
     <string name="ui_scanner_multi_pokemon_title">Pokémon auswählen</string>
-    <string name="ui_scanner_multi_pokemon_text">Diese Karte zeigt mehrere Pokémon. Wähle, für welches du sie hinzufügen möchtest.</string>
 
     <!-- T13: user-visible texts moved out of Kotlin sources -->
     <string name="diag_integrity_ok">✓ Beide Datenbanken sind intakt. Unzugeordnet: %1$d</string>
@@ -559,4 +553,18 @@
     <string name="ui_english_name_hint">EN: %1$s</string>
     <string name="ui_scanner_picker_entry">#%1$d %2$s</string>
 
+
+    <!-- Review-Fixes 2027-01-01: Update-Checksumme, ZIP-Backup, Zielpreis-Alarm, Set-Fehl-Liste -->
+    <string name="settings_app_update_checksum_mismatch">Die heruntergeladene APK passt nicht zur Prüfsumme aus dem Update-Manifest – Installation abgebrochen.</string>
+    <string name="settings_export_zip">Als ZIP sichern (JSON + CSV)</string>
+    <string name="settings_last_export">Zuletzt gesichert: %1$s</string>
+    <string name="settings_target_alert_hint">Zusätzlich meldet die App, wenn eine Karte auf deiner Wunschliste ihren Zielpreis erreicht.</string>
+    <string name="target_alert_entry">%1$s kostet jetzt %2$s (Zielpreis %3$s)</string>
+    <plurals name="target_alert_title">
+        <item quantity="one">Zielpreis erreicht: %1$d Karte</item>
+        <item quantity="other">Zielpreis erreicht: %1$d Karten</item>
+    </plurals>
+    <string name="set_detail_add_missing">Fehlende Karten auf die Wunschliste (%1$d)</string>
+    <string name="set_detail_missing_added">Zur Wunschliste hinzugefügt: %1$d</string>
+    <string name="detail_price_history_title">Wertverlauf dieser Karten</string>
 </resources>

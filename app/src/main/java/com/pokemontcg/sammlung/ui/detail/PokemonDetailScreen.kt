@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.pokemontcg.sammlung.ui.components.CollectionValueChart
 import com.pokemontcg.sammlung.ui.components.TcgImage
 import com.pokemontcg.sammlung.ui.sets.setLabelWithAbbreviation
 import com.pokemontcg.sammlung.data.local.entities.CardEntity
@@ -54,6 +55,8 @@ fun PokemonDetailScreen(
     userCards: List<UserCardEntityV2>,
     wishlistCardIds: Set<String>,
     totalPrice: Double?,
+    /** Recorded price points of the owned prints, drawn as the per-card value chart. */
+    priceHistory: List<com.pokemontcg.sammlung.data.local.user.PriceHistoryEntity> = emptyList(),
     onBackClick: () -> Unit,
     onSelectPrimary: (CardEntity, CardCategory) -> Unit,
     onRemovePrimary: () -> Unit,
@@ -182,6 +185,20 @@ fun PokemonDetailScreen(
                     )
                     Text(PriceFormatter.formatPrice(context, totalPrice), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                     Text(stringResource(R.string.ui_prim_rkarte_und_alle_weiteren_karten_80d843), style = MaterialTheme.typography.bodySmall)
+                    if (userCards.isNotEmpty()) {
+                        val quantities = remember(userCards) {
+                            userCards.groupBy { it.cardId }.mapValues { (_, rows) -> rows.sumOf { it.quantity } }
+                        }
+                        Text(
+                            stringResource(R.string.detail_price_history_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        CollectionValueChart(
+                            history = priceHistory,
+                            quantities = quantities
+                        )
+                    }
                 }
             }
 

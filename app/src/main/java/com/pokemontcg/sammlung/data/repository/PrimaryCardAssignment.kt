@@ -22,11 +22,17 @@ internal fun planPrimaryCardAssignment(
     pokemonId: String,
     existingCard: UserCardEntityV2?,
     now: Long,
-    category: CardCategory? = null
+    category: CardCategory? = null,
+    quantity: Int = 1
 ): UserCardEntityV2 = if (existingCard != null) {
+    // One of the copies represented by `quantity` is the row being promoted, so only the
+    // remaining copies are genuinely new. With the default quantity of 1 the stored
+    // quantity is preserved exactly (the long-standing single-scan behaviour).
+    val additionalCopies = (quantity - 1).coerceAtLeast(0)
     existingCard.copy(
         pokemonDexId = if (pokemonDexId > 0) pokemonDexId else existingCard.pokemonDexId,
         pokemonId = if (pokemonId.isNotBlank()) pokemonId else existingCard.pokemonId,
+        quantity = existingCard.quantity + additionalCopies,
         category = category?.name ?: existingCard.category,
         isPrimary = true
     )
@@ -36,7 +42,7 @@ internal fun planPrimaryCardAssignment(
         pokemonId = pokemonId,
         pokemonDexId = pokemonDexId,
         language = language,
-        quantity = 1,
+        quantity = quantity.coerceAtLeast(1),
         category = (category ?: CardCategory.NONE).name,
         isPrimary = true,
         addedAt = now

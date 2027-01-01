@@ -48,6 +48,11 @@ class SyncRepository(
             .addTag(ResumableCatalogWorker.SYNC_TAG)
             .setInputData(workDataOf(ResumableCatalogWorker.KEY_FORCE_NEW_RUN to true))
             .build()
+        // Continuations used to live under their own unique name (older app versions);
+        // cancel a possible leftover so it cannot import in parallel to this manual run.
+        // REPLACE on UNIQUE_WORK_NAME already supersedes continuations enqueued by this
+        // version (they share the name now).
+        workManager.cancelUniqueWork(ResumableCatalogWorker.CONTINUATION_WORK_NAME)
         workManager.enqueueUniqueWork(
             ResumableCatalogWorker.UNIQUE_WORK_NAME,
             ExistingWorkPolicy.REPLACE,

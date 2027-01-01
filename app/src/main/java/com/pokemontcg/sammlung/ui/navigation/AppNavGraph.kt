@@ -169,6 +169,7 @@ fun AppNavGraph(
             val uCards by pokemonDetailViewModel.userCards.collectAsState()
             val wishlistCardIds by pokemonDetailViewModel.wishlistCardIds.collectAsState()
             val totalPrice by pokemonDetailViewModel.totalPrice.collectAsState()
+            val detailPriceHistory by pokemonDetailViewModel.priceHistory.collectAsState()
             val showEnglishNames by pokemonDetailViewModel.showEnglishNames.collectAsState()
             if (pokemon != null) {
                 PokemonDetailScreen(
@@ -179,6 +180,7 @@ fun AppNavGraph(
                     userCards = uCards,
                     wishlistCardIds = wishlistCardIds,
                     totalPrice = totalPrice,
+                    priceHistory = detailPriceHistory,
                     onBackClick = { navController.popBackStack() },
                     onSelectPrimary = { card, category -> pokemonDetailViewModel.setPrimaryCard(card, category) },
                     onRemovePrimary = { pokemonDetailViewModel.removePrimaryCard() },
@@ -447,11 +449,24 @@ fun AppNavGraph(
                             val pokemon = dexId?.let { container.catalogRepository.getPokemonByDexId(it) }
                             val userCards = container.collectionRepository.getAllUserCardsOnce()
                             val alreadyCollected = pokemon != null && userCards.any { it.cardId == card.id && (it.pokemonId == pokemon.id || it.pokemonDexId == pokemon.dexId) }
-                            if (pokemon == null || alreadyCollected) { skipped++; continue }
+                            if (pokemon == null || alreadyCollected) { skipped += item.count; continue }
                             val currentPrimary = userCards.firstOrNull { it.isPrimary && (it.pokemonId == pokemon.id || it.pokemonDexId == pokemon.dexId) }
-                            if (currentPrimary == null) container.collectionRepository.setAsPrimaryCard(card, pokemon.id, null)
-                            else container.collectionRepository.addSecondaryCard(cardId = card.id, pokemonId = pokemon.id, category = CardCategory.NONE, language = card.language)
-                            added += item.count
+                            // The scanned multiplicity must reach the database: storing a
+                            // single copy while reporting item.count would silently lose
+                            // copies (and make the summary toast lie).
+                            val stored = if (currentPrimary == null) {
+                                container.collectionRepository.setAsPrimaryCard(card, pokemon.id, null, quantity = item.count)
+                                true
+                            } else {
+                                container.collectionRepository.addSecondaryCard(
+                                    cardId = card.id,
+                                    pokemonId = pokemon.id,
+                                    category = CardCategory.NONE,
+                                    language = card.language,
+                                    quantity = item.count
+                                )
+                            }
+                            if (stored) added += item.count else skipped += item.count
                         }
                         Toast.makeText(context, context.getString(R.string.ui_scanner_batch_added_summary, added, skipped), Toast.LENGTH_LONG).show()
                         scannerBatchItems = emptyList()

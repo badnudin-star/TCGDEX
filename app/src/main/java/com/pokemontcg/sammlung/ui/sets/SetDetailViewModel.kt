@@ -10,6 +10,7 @@ import com.pokemontcg.sammlung.data.model.rawCardId
 import com.pokemontcg.sammlung.data.preferences.AppPreferencesRepository
 import com.pokemontcg.sammlung.data.repository.CatalogRepository
 import com.pokemontcg.sammlung.data.repository.CollectionRepository
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -22,7 +23,7 @@ import kotlinx.coroutines.flow.stateIn
  */
 class SetDetailViewModel(
     catalogRepository: CatalogRepository,
-    collectionRepository: CollectionRepository,
+    private val collectionRepository: CollectionRepository,
     preferencesRepository: AppPreferencesRepository,
     setId: String
 ) : ViewModel() {
@@ -41,6 +42,8 @@ class SetDetailViewModel(
     ) {
         val ownedCardCount: Int
             get() = cards.count { (ownedQuantitiesByRawId[rawCardId(it.representative.id)] ?: 0) > 0 }
+        val missingCount: Int
+            get() = cards.size - ownedCardCount
     }
 
     private val set: StateFlow<SetEntity?> = catalogRepository.getAllSets()
@@ -72,6 +75,35 @@ class SetDetailViewModel(
         initialValue = UiState()
     )
 
+    /**
+     * Adds every not-yet-owned artwork of this set (representative print) to the wishlist,
+     * skipping cards already on it. Reports how many were newly added.
+     */
+    fun addMissingToWishlist(onResult: (addedCount: Int) -> Unit) {
+        viewModelScope.launch {
+            val missingIds = missingRepresentativeIds(
+                cards = uiState.value.cards,
+                ownedQuantitiesByRawId = uiState.value.ownedQuantitiesByRawId
+            )
+            val alreadyWished = collectionRepository.getWishlistOnce().map { it.cardId }.toSet()
+            val now = System.currentTimeMillis()
+            var added = 0
+            for (cardId in missingIds) {
+                if (cardId in alreadyWished) continue
+                collectionRepository.addToWishlist(
+                    com.pokemontcg.sammlung.data.local.user.WishlistEntity(
+                        cardId = cardId,
+                        targetPrice = null,
+                        notes = null,
+                        addedAt = now
+                    )
+                )
+                added++
+            }
+            onResult(added)
+        }
+    }
+
     class Factory(
         private val catalogRepository: CatalogRepository,
         private val collectionRepository: CollectionRepository,
@@ -85,3 +117,15 @@ class SetDetailViewModel(
         ): T = SetDetailViewModel(catalogRepository, collectionRepository, preferencesRepository, setId) as T
     }
 }
+
+/**
+ * Representative card ids of the artworks the user does not own yet (unknown quantity or
+ * zero), in list order. Pure selection logic for "add missing set cards to the wishlist".
+ */
+fun missingRepresentativeIds(
+    cards: List<MergedCatalogCard>,
+    ownedQuantitiesByRawId: Map<String, Int>
+): List<String> =
+    cards.filter { merged ->
+        (ownedQuantitiesByRawId[rawCardId(merged.representative.id)] ?: 0) <= 0
+    }.map { it.representative.id }
