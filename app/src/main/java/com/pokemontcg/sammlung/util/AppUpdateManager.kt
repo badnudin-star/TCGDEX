@@ -295,19 +295,15 @@ object AppUpdateManager {
         // Explicit exported-flag: required by lint/targetSdk 34+ for runtime receivers
         // (system broadcasts such as DOWNLOAD_COMPLETE are still delivered to
         // NOT_EXPORTED receivers; other apps simply cannot spoof this one).
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            androidx.core.content.ContextCompat.registerReceiver(
-                context,
-                receiver,
-                IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
-            )
-        } else {
-            context.registerReceiver(
-                receiver,
-                IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-            )
-        }
+        // ContextCompat applies the flag only where the platform supports it, so a
+        // single call works on every API level — and lint accepts it everywhere
+        // (an SDK_INT branch around the framework call still tripped the check).
+        androidx.core.content.ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         return receiver
     }
 }
