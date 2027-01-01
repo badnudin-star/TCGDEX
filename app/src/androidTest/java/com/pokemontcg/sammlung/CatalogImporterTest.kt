@@ -28,14 +28,37 @@ class CatalogImporterTest {
     @Before
     fun createDbs() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        appDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
-        userDb = Room.inMemoryDatabaseBuilder(context, UserDatabase::class.java).build()
+        // File-backed databases, not in-memory ones: the importer ATTACHes/DETACHes
+        // and runs its own transactions on Dispatchers.IO, while in-memory Room
+        // connections are not reliably shared across threads — the importer then
+        // wrote to a different (throwaway) in-memory instance than the test later
+        // queried, failing with "no such table". Files also match production setup.
+        deleteDbFiles(context, APP_DB_NAME)
+        deleteDbFiles(context, USER_DB_NAME)
+        appDb = Room.databaseBuilder(context, AppDatabase::class.java, dbPath(context, APP_DB_NAME)).build()
+        userDb = Room.databaseBuilder(context, UserDatabase::class.java, dbPath(context, USER_DB_NAME)).build()
     }
 
     @After
     fun closeDbs() {
         appDb.close()
         userDb.close()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        deleteDbFiles(context, APP_DB_NAME)
+        deleteDbFiles(context, USER_DB_NAME)
+    }
+
+    private fun dbPath(context: android.content.Context, name: String): String =
+        context.getDatabasePath(name).absolutePath
+
+    private fun deleteDbFiles(context: android.content.Context, name: String) {
+        val base = context.getDatabasePath(name).absolutePath
+        listOf("", "-wal", "-shm", "-journal").forEach { suffix -> File(base + suffix).delete() }
+    }
+
+    private companion object {
+        const val APP_DB_NAME = "catalog_importer_test_app.db"
+        const val USER_DB_NAME = "catalog_importer_test_user.db"
     }
 
     @Test
