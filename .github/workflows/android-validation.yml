@@ -94,8 +94,9 @@ jobs:
       - name: Run lint (errors fail the job)
         run: |
           set +e
-          # --continue so a failing variant does not hide the other's report.
-          ./gradlew --console=plain --continue lintDebug lintRelease 2>&1 | tee /tmp/gradle-lint.log
+          # --continue so a failing variant does not hide the other's report;
+          # --stacktrace so a detector crash names its cause in the log.
+          ./gradlew --console=plain --continue --stacktrace lintDebug lintRelease 2>&1 | tee /tmp/gradle-lint.log
           outcome=${PIPESTATUS[0]}
           set -e
           if [ "$outcome" -ne 0 ]; then
@@ -115,11 +116,18 @@ jobs:
             problems=$(grep -E '^e: |error:|What went wrong|Execution failed|> Task .* FAILED' /tmp/gradle-lint.log | head -10 | tr '\n' '|' | sed 's/%/%25/g; s/\r//g')
             echo "::error::Lint fehlgeschlagen (exit $outcome): $problems"
             # Lint can also fail without writing a report (OOM, detector crash); raw log
-            # downloads are not available everywhere, so surface the tail as annotations.
+            # downloads are not available everywhere, so surface the cause blocks,
+            # report contents overview and memory info as annotations.
             echo "::error::Lint-Reports im Build: $(ls app/build/reports/ 2>/dev/null | tr '\n' ' ')"
-            tail -40 /tmp/gradle-lint.log | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
-              echo "::error::lint-log: $line"
+            for report in app/build/reports/lint-results-debug.xml app/build/reports/lint-results-release.xml; do
+              if [ -f "$report" ]; then
+                echo "::error::$report Error-Issues: $(grep -c 'severity="Error"' "$report"), Warnungen: $(grep -c 'severity="Warning"' "$report")"
+              fi
             done
+            grep -A8 "What went wrong" /tmp/gradle-lint.log | sed 's/%/%25/g; s/\r//g' | while IFS= read -r line; do
+              echo "::error::lint-cause: $line"
+            done
+            echo "::error::Speicher (MB): $(free -m 2>/dev/null | awk 'NR==2 {print "total="$2" used="$3" available="$7}')"
             exit "$outcome"
           fi
 
