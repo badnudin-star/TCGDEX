@@ -1,14 +1,13 @@
 package com.pokemontcg.sammlung.ui.settings
 
-import android.app.DownloadManager
-import android.content.Context
-import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,42 +20,97 @@ import com.pokemontcg.sammlung.BuildConfig
 import com.pokemontcg.sammlung.R
 import com.pokemontcg.sammlung.util.AppLogger
 import com.pokemontcg.sammlung.util.AppUpdateManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @Composable
 fun AppUpdateSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var statusText by remember { mutableStateOf<String?>(null) }
+    // Saveable on purpose: rotation/process death during a download must not lose the
+    // download id (the completion receiver re-registers from it) or the pending update.
+    var statusText by rememberSaveable { mutableStateOf<String?>(null) }
     var isChecking by remember { mutableStateOf(false) }
-    var isDownloading by remember { mutableStateOf(false) }
-    var pendingUpdate by remember { mutableStateOf<AppUpdateManager.AppUpdateInfo?>(null) }
-    var downloadId by remember { mutableStateOf<Long?>(null) }
+    var isDownloading by rememberSaveable { mutableStateOf(false) }
+    val pendingUpdateSaver = remember {
+        mapSaver(
+            save = { info: AppUpdateManager.AppUpdateInfo ->
+                mapOf(
+                    "versionCode" to info.versionCode,
+                    "versionName" to info.versionName,
+                    "apkUrl" to info.apkUrl,
+                    "changelog" to info.changelog,
+                    "mandatory" to info.mandatory,
+                    "sha256" to info.sha256
+                )
+            },
+            restore = { saved ->
+                AppUpdateManager.AppUpdateInfo(
+                    versionCode = saved["versionCode"] as Int,
+                    versionName = saved["versionName"] as String,
+                    apkUrl = saved["apkUrl"] as String,
+                    changelog = saved["changelog"] as String?,
+                    mandatory = saved["mandatory"] as Boolean,
+                    sha256 = saved["sha256"] as String?
+                )
+            }
+        )
+    }
+    var pendingUpdate by rememberSaveable(stateSaver = pendingUpdateSaver) {
+        mutableStateOf<AppUpdateManager.AppUpdateInfo?>(null)
+    }
+    var downloadId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    val currentPendingUpdate by rememberUpdatedState(pendingUpdate)
+
+    /** Verifies the optional manifest SHA-256 before handing the file to the installer. */
+    suspend fun verifyAndInstall(info: AppUpdateManager.AppUpdateInfo?, file: File) {
+        val expected = info?.sha256
+        if (expected != null) {
+            val actual = AppUpdateManager.computeSha256(file)
+            if (actual == null || !actual.equals(expected, ignoreCase = true)) {
+                withContext(Dispatchers.Main) {
+                    isDownloading = false
+                    statusText = context.getString(R.string.settings_app_update_checksum_mismatch)
+                }
+                return
+            }
+        }
+        val ok = withContext(Dispatchers.Main) {
+            AppUpdateManager.triggerInstall(context, file)
+        }
+        if (!ok) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(
+                    context,
+                    context.getString(R.string.settings_app_update_installer_failed),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
 
     val installPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
-        // User returns from system settings — re-check permission and proceed if granted
+        // User returns from system settings — re-check permission and proceed if granted.
+        // No receiver is registered here on purpose: setting downloadId below makes the
+        // single DisposableEffect receiver below observe the completion (registering a
+        // second, never unregistered receiver was the old double-install bug).
         if (AppUpdateManager.canRequestPackageInstalls(context)) {
             val file = AppUpdateManager.getDownloadedApkFile(context)
             if (file.exists()) {
-                AppUpdateManager.triggerInstall(context, file)
-            } else if (pendingUpdate != null) {
+                scope.launch { verifyAndInstall(currentPendingUpdate, file) }
+            } else if (currentPendingUpdate != null) {
                 // No file yet, start download
                 try {
-                    val id = AppUpdateManager.startDownload(context, pendingUpdate!!)
+                    val id = AppUpdateManager.startDownload(context, currentPendingUpdate!!)
                     downloadId = id
                     isDownloading = true
                     statusText = context.getString(R.string.settings_app_update_downloading)
-                    // Auto-install after download
-                    AppUpdateManager.registerDownloadCompleteReceiver(context, id) { completedId ->
-                        scope.launch {
-                            isDownloading = false
-                            statusText = context.getString(R.string.settings_app_update_download_complete)
-                            AppUpdateManager.triggerInstallFromDownloadId(context, completedId)
-                        }
-                    }
                 } catch (e: Exception) {
                     statusText = context.getString(R.string.settings_app_update_error, e.message ?: "")
                 }
@@ -64,17 +118,20 @@ fun AppUpdateSection() {
         }
     }
 
-    // Observe download completion for install trigger (when permission already granted)
+    // The one and only completion receiver; re-registered whenever a download is pending
+    // (including after rotation/process death, thanks to the saveable downloadId).
     DisposableEffect(downloadId) {
         val id = downloadId
         var receiver: android.content.BroadcastReceiver? = null
         if (id != null) {
-            receiver = AppUpdateManager.registerDownloadCompleteReceiver(context, id) { completedId ->
-                isDownloading = false
-                statusText = context.getString(R.string.settings_app_update_download_complete)
-                val ok = AppUpdateManager.triggerInstallFromDownloadId(context, completedId)
-                if (!ok) {
-                    Toast.makeText(context, context.getString(R.string.settings_app_update_installer_failed), Toast.LENGTH_LONG).show()
+            receiver = AppUpdateManager.registerDownloadCompleteReceiver(context, id) { _ ->
+                scope.launch {
+                    isDownloading = false
+                    statusText = context.getString(R.string.settings_app_update_download_complete)
+                    verifyAndInstall(
+                        currentPendingUpdate,
+                        AppUpdateManager.getDownloadedApkFile(context)
+                    )
                 }
             }
         }
@@ -133,8 +190,9 @@ fun AppUpdateSection() {
                                         result.info.versionName,
                                         result.info.versionCode
                                     )
-                                    if (!result.info.changelog.isNullOrBlank()) {
-                                        statusText = statusText + "\n" + result.info.changelog
+                                    val changelog = result.info.changelog
+                                    if (!changelog.isNullOrBlank()) {
+                                        statusText = statusText + "\n" + changelog
                                     }
                                 }
                                 is AppUpdateManager.CheckResult.UpToDate -> {
@@ -183,7 +241,7 @@ fun AppUpdateSection() {
                             return@Button
                         }
 
-                        // Start download
+                        // Start download (completion observed by the DisposableEffect receiver)
                         try {
                             val id = AppUpdateManager.startDownload(context, info)
                             downloadId = id
@@ -198,7 +256,6 @@ fun AppUpdateSection() {
                 ) {
                     if (isDownloading) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
                     }
                     Text(stringResource(R.string.settings_app_update_download))
                 }
@@ -212,7 +269,7 @@ fun AppUpdateSection() {
                     )
                 }
 
-                // If already downloaded file exists, offer direct install
+                // If already downloaded file exists, offer direct install (after checksum)
                 val apkFile = AppUpdateManager.getDownloadedApkFile(context)
                 if (apkFile.exists() && !isDownloading) {
                     OutlinedButton(
@@ -223,10 +280,7 @@ fun AppUpdateSection() {
                                 )
                                 return@OutlinedButton
                             }
-                            val ok = AppUpdateManager.triggerInstall(context, apkFile)
-                            if (!ok) {
-                                Toast.makeText(context, context.getString(R.string.settings_app_update_apk_not_found), Toast.LENGTH_SHORT).show()
-                            }
+                            scope.launch { verifyAndInstall(pendingUpdate, apkFile) }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -236,7 +290,7 @@ fun AppUpdateSection() {
             }
 
             // Debug info: manifest URL – only in debug builds to avoid beta feel
-            if (com.pokemontcg.sammlung.BuildConfig.DEBUG) {
+            if (BuildConfig.DEBUG) {
                 Text(
                     stringResource(R.string.settings_app_update_source, AppUpdateManager.manifestUrl),
                     style = MaterialTheme.typography.labelSmall,

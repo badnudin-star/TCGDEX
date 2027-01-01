@@ -92,10 +92,26 @@ class PokemonDetailViewModel(
             initialValue = null
         )
 
+    /**
+     * Price points of this Pokémon's owned prints, for the per-card value chart.
+     * Filtered through the pure helper so the selection logic is unit-testable.
+     */
+    val priceHistory: StateFlow<List<com.pokemontcg.sammlung.data.local.user.PriceHistoryEntity>> = combine(
+        userCards,
+        priceRepository.getAllHistory()
+    ) { owned, history ->
+        com.pokemontcg.sammlung.util.filterHistoryForCards(history, owned.map { it.cardId }.toSet())
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     init {
         viewModelScope.launch {
-            catalogRepository.getAllPokemon().collect { all ->
-                _pokemon.value = all.firstOrNull { it.dexId == dexId }
+            // Targeted query instead of collecting the whole Pokédex to find one entry.
+            catalogRepository.observePokemonByDexId(dexId).collect { found ->
+                _pokemon.value = found
             }
         }
     }

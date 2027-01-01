@@ -3,6 +3,7 @@ package com.pokemontcg.sammlung.ui.sets
 import com.pokemontcg.sammlung.R
 import androidx.compose.ui.res.stringResource
 
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -14,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +44,7 @@ fun SetDetailScreen(
     onBackClick: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
     var enlargedCard by remember { mutableStateOf<MergedCatalogCard?>(null) }
     val enlargeLabel = stringResource(R.string.wishlist_card_image_enlarge)
 
@@ -92,6 +95,15 @@ fun SetDetailScreen(
                 state = uiState,
                 onEnlargeImage = { enlargedCard = it },
                 enlargeLabel = enlargeLabel,
+                onAddMissingToWishlist = {
+                    viewModel.addMissingToWishlist { added ->
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.set_detail_missing_added, added),
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                },
                 modifier = Modifier.fillMaxSize().padding(padding)
             )
         }
@@ -103,6 +115,7 @@ private fun SetDetailContent(
     state: SetDetailViewModel.UiState,
     onEnlargeImage: (MergedCatalogCard) -> Unit,
     enlargeLabel: String,
+    onAddMissingToWishlist: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val set = state.set ?: return
@@ -112,7 +125,7 @@ private fun SetDetailContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "set_detail_header") {
-            SetDetailHeader(set = set, state = state)
+            SetDetailHeader(set = set, state = state, onAddMissingToWishlist = onAddMissingToWishlist)
         }
         if (state.cards.isEmpty()) {
             item(key = "set_detail_empty") {
@@ -148,7 +161,8 @@ private fun SetDetailContent(
 @Composable
 private fun SetDetailHeader(
     set: SetEntity,
-    state: SetDetailViewModel.UiState
+    state: SetDetailViewModel.UiState,
+    onAddMissingToWishlist: () -> Unit
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -228,6 +242,14 @@ private fun SetDetailHeader(
                     },
                     modifier = Modifier.fillMaxWidth().height(8.dp)
                 )
+                if (state.missingCount > 0) {
+                    OutlinedButton(
+                        onClick = onAddMissingToWishlist,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.set_detail_add_missing, state.missingCount))
+                    }
+                }
             }
         }
     }

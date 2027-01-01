@@ -19,7 +19,11 @@ enum class SetSortOption {
     NAME_ASC
 }
 
-/** Groups distinct owned card IDs by catalog set, optionally filtered by collection language. */
+/**
+ * Groups owned cards by catalog set, optionally filtered by collection language.
+ * Keyed by the language-independent raw card id: owning the German and the English print
+ * of the same artwork is ONE collection slot of the printed set, not two.
+ */
 fun ownedCardIdsBySet(
     userCards: List<UserCardEntityV2>,
     cardsMap: Map<String, CardEntity>,
@@ -28,10 +32,19 @@ fun ownedCardIdsBySet(
     userCards.asSequence()
         .filter { language == null || it.language == language }
         .mapNotNull { userCard ->
-            cardsMap[userCard.cardId]?.let { card -> card.setId to userCard.cardId }
+            cardsMap[userCard.cardId]?.let { card -> card.setId to rawCardId(card.id) }
         }
         .groupBy({ it.first }, { it.second })
         .mapValues { (_, cardIds) -> cardIds.toSet() }
+
+/**
+ * Reduces per-language catalog counts to one number per set: the largest single-language
+ * count. A set's `printedTotal` describes one language, so summing all language prints
+ * would mask an incomplete catalog behind the multilingual total.
+ */
+fun maxCatalogCountBySet(countsBySetAndLanguage: List<Pair<String, Int>>): Map<String, Int> =
+    countsBySetAndLanguage.groupBy({ it.first }, { it.second })
+        .mapValues { (_, counts) -> counts.max() }
 
 /** Keeps Room's IN(...) argument count below the SQLite limit while removing duplicates. */
 fun batchCardIds(cardIds: List<String>, batchSize: Int = 500): List<List<String>> {

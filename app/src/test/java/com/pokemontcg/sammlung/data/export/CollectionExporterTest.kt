@@ -224,7 +224,8 @@ class CollectionExporterTest {
         val overwritten = CollectionExporter.mergeExistingCard(existing, item, ExportMergeStrategy.OVERWRITE_EXISTING, false)!!
         assertEquals(3, overwritten.quantity)
         assertEquals("FULLART", overwritten.category)
-        assertFalse(overwritten.isPrimary)
+        // An older backup must not silently demote the current favourite.
+        assertTrue(overwritten.isPrimary)
 
         val merged = CollectionExporter.mergeExistingCard(existing, item, ExportMergeStrategy.MERGE_ADD, false)!!
         assertEquals(5, merged.quantity)
@@ -464,6 +465,63 @@ class CollectionExporterTest {
         assertEquals("CGC", overwritten.gradingCompany)
         assertEquals("9.5", overwritten.grade)
         assertEquals("22-1234567", overwritten.certNumber)
+    }
+
+    @Test
+    fun testCsvRoundtripPreservesWishlistWithTargetPrice() {
+        val cards = listOf(
+            UserCardEntityV2(
+                cardId = "base1-1", pokemonId = "1", pokemonDexId = 1, language = "de",
+                quantity = 1, category = "COMMON", addedAt = 1000L
+            )
+        )
+        val wishlist = listOf(
+            WishlistEntity(cardId = "base1-9", targetPrice = 12.5, notes = "Mint; bitte", addedAt = 2000L),
+            WishlistEntity(cardId = "base1-10", targetPrice = null, notes = null, addedAt = 3000L)
+        )
+
+        val csv = CollectionExporter.exportToCsvString(cards, wishlist)
+        val parsed = CollectionExporter.parseExportJson(csv)
+
+        assertEquals(1, parsed.items.size)
+        assertEquals("base1-1", parsed.items.single().cardId)
+        assertEquals(2, parsed.wishlist.size)
+        val firstWish = parsed.wishlist.first { it.cardId == "base1-9" }
+        assertEquals(12.5, firstWish.targetPrice!!, 0.0001)
+        assertEquals("Mint; bitte", firstWish.notes)
+        assertEquals(2000L, firstWish.addedAt)
+        assertEquals(null, parsed.wishlist.first { it.cardId == "base1-10" }.targetPrice)
+    }
+
+    @Test
+    fun testCsvOfWishlistOnlyCollectionIsNotEmpty() {
+        val wishlist = listOf(
+            WishlistEntity(cardId = "only-wish-1", targetPrice = 5.0, notes = null, addedAt = 42L)
+        )
+
+        val parsed = CollectionExporter.parseExportJson(CollectionExporter.exportToCsvString(emptyList(), wishlist))
+
+        assertTrue(parsed.items.isEmpty())
+        assertEquals(1, parsed.wishlist.size)
+        assertEquals("only-wish-1", parsed.wishlist.single().cardId)
+    }
+
+    @Test
+    fun testZipExportContainsJsonCsvAndInfo() {
+        val cards = listOf(
+            UserCardEntityV2(
+                cardId = "base1-1", pokemonId = "1", pokemonDexId = 1, language = "de",
+                quantity = 1, category = "COMMON", addedAt = 1000L
+            )
+        )
+        val wishlist = listOf(WishlistEntity(cardId = "base1-9", targetPrice = null, notes = "n", addedAt = 5L))
+
+        val bytes = CollectionExporter.exportToZipBytes(cards, wishlist)
+        val entries = java.util.zip.ZipInputStream(bytes.inputStream()).use { zip ->
+            generateSequence { zip.nextEntry }.map { it.name }.toList()
+        }
+
+        assertEquals(listOf("tcg-sammlung.json", "tcg-sammlung.csv", "backup-info.txt"), entries)
     }
 
     @Test

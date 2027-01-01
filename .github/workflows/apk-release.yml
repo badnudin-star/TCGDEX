@@ -104,13 +104,17 @@ jobs:
           commit_sha=$(git rev-parse --short HEAD)
           build_date=$(date -u '+%Y-%m-%d %H:%M UTC')
 
-          # Manifest for in-app updater
+          # Manifest for in-app updater. The SHA-256 lets the app verify the downloaded
+          # APK before handing it to the installer (the HTTPS URL alone is not proof
+          # that the bytes on disk are the published ones).
           apk_url="https://github.com/badnudin-star/TCGDEX/releases/download/app-latest/TCG-Sammlung.apk"
+          apk_sha256=$(sha256sum TCG-Sammlung.apk | awk '{print $1}')
           cat > app-manifest.json <<EOF
           {
             "versionCode": ${version_code},
             "versionName": "${version_name}",
             "apkUrl": "${apk_url}",
+            "sha256": "${apk_sha256}",
             "changelog": "Build ${version_name} (${version_code}) vom ${build_date} — Commit ${commit_sha} — Variante: ${variant}"
           }
           EOF

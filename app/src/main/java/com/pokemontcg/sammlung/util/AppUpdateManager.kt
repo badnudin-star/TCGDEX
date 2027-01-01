@@ -45,7 +45,9 @@ object AppUpdateManager {
         val versionName: String,
         val apkUrl: String,
         val changelog: String? = null,
-        val mandatory: Boolean = false
+        val mandatory: Boolean = false,
+        /** Optional SHA-256 of the APK from the manifest; verified before installing. */
+        val sha256: String? = null
     )
 
     sealed class CheckResult {
@@ -59,9 +61,10 @@ object AppUpdateManager {
      * Returns [CheckResult] on IO dispatcher.
      */
     suspend fun checkForUpdate(context: Context): CheckResult = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
         try {
             val url = URL(manifestUrl)
-            val conn = url.openConnection() as HttpURLConnection
+            conn = url.openConnection() as HttpURLConnection
             conn.requestMethod = "GET"
             conn.connectTimeout = 10000
             conn.readTimeout = 10000
@@ -73,8 +76,9 @@ object AppUpdateManager {
                 return@withContext CheckResult.Error("Update-Check fehlgeschlagen (HTTP $code)")
             }
 
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
+            // Bounded read: the manifest is a few hundred bytes; never materialise an
+            // unbounded response body.
+            val body = conn.inputStream.use { readLimited(it, MAX_MANIFEST_BYTES) }
 
             if (body.isBlank()) return@withContext CheckResult.Error("Leere Update-Antwort")
 
@@ -99,7 +103,10 @@ object AppUpdateManager {
                         versionName = remoteName,
                         apkUrl = apkUrl,
                         changelog = json.optString("changelog", null)?.takeIf { it.isNotBlank() },
-                        mandatory = json.optBoolean("mandatory", false)
+                        mandatory = json.optBoolean("mandatory", false),
+                        sha256 = json.optString("sha256", "")
+                            .takeIf { it.matches(Regex("^[0-9a-fA-F]{64}$")) }
+                            ?.lowercase()
                     )
                 )
             } else {
@@ -107,6 +114,42 @@ object AppUpdateManager {
             }
         } catch (e: Exception) {
             CheckResult.Error(e.message ?: "Unbekannter Fehler beim Update-Check")
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    /** 256 KB is orders of magnitude above a real update manifest. */
+    private const val MAX_MANIFEST_BYTES = 256 * 1024L
+
+    private fun readLimited(input: java.io.InputStream, maxBytes: Long): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > maxBytes) throw java.io.IOException("Update-Manifest zu groß")
+            out.write(buffer, 0, read)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
+    /** SHA-256 hex of a downloaded file, or null when it cannot be read. */
+    suspend fun computeSha256(file: File): String? = withContext(Dispatchers.IO) {
+        try {
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(8192)
+                var read: Int
+                while (input.read(buffer).also { read = it } != -1) {
+                    digest.update(buffer, 0, read)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -249,10 +292,22 @@ object AppUpdateManager {
                 }
             }
         }
-        context.registerReceiver(
-            receiver,
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
-        )
+        // Explicit exported-flag: required by lint/targetSdk 34+ for runtime receivers
+        // (system broadcasts such as DOWNLOAD_COMPLETE are still delivered to
+        // NOT_EXPORTED receivers; other apps simply cannot spoof this one).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            androidx.core.content.ContextCompat.registerReceiver(
+                context,
+                receiver,
+                IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        } else {
+            context.registerReceiver(
+                receiver,
+                IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+            )
+        }
         return receiver
     }
 }

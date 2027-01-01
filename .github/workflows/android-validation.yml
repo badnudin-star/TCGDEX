@@ -88,6 +88,34 @@ jobs:
       - name: Verify Gradle wrapper
         run: ./gradlew --version
 
+      # Lint used to be configured abortOnError=false + checkReleaseBuilds=false, so
+      # lint errors never failed any build. abortOnError is now true (app/build.gradle.kts)
+      # and lint runs explicitly for both variants; the report is surfaced as annotations.
+      - name: Run lint (errors fail the job)
+        run: |
+          set +e
+          ./gradlew --console=plain lintDebug lintRelease 2>&1 | tee /tmp/gradle-lint.log
+          outcome=${PIPESTATUS[0]}
+          set -e
+          if [ "$outcome" -ne 0 ]; then
+            for report in app/build/reports/lint-results-debug.xml app/build/reports/lint-results-release.xml; do
+              if [ -f "$report" ]; then
+                python3 - "$report" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          issues = ET.parse(sys.argv[1]).getroot().findall("issue")
+          for issue in issues:
+              if issue.get("severity") == "Error":
+                  loc = issue.find("location")
+                  where = f"{loc.get('file')}:{loc.get('line')}" if loc is not None else "?"
+                  print(f"::error file={loc.get('file') if loc is not None else ''},line={loc.get('line') if loc is not None else ''}::[{issue.get('id')}] {issue.get('message')} ({where})")
+          PY
+              fi
+            done
+            problems=$(grep -E '^e: |error:|What went wrong|Execution failed|> Task .* FAILED' /tmp/gradle-lint.log | head -10 | tr '\n' '|' | sed 's/%/%25/g; s/\r//g')
+            echo "::error::Lint fehlgeschlagen (exit $outcome): $problems"
+            exit "$outcome"
+          fi
+
       - name: Run unit tests and build debug/release variants
         run: |
           # GitHub runs this with `bash -e`, so the build must be guarded explicitly:
@@ -121,7 +149,27 @@ jobs:
             exit 1
           fi
           if [ ! -f app/src/main/assets/start_catalog.sqlite ]; then
+            # The weekly catalog pipeline (catalog.yml) generates and commits the asset;
+            # absence only warns so forks without that pipeline still validate.
             echo '::warning::start_catalog.sqlite is not committed; first launch requires the online catalog.'
+          else
+            # Present but corrupt/empty must fail loudly instead of shipping a broken
+            # first-launch import.
+            python3 - <<'PY'
+          import sqlite3
+          db = sqlite3.connect("app/src/main/assets/start_catalog.sqlite")
+          tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+          required = {"sets", "cards", "pokemon", "card_pokemon", "pokemon_names"}
+          missing = required - tables
+          cards = sets = 0
+          if not missing:
+              cards = db.execute("SELECT COUNT(*) FROM cards").fetchone()[0]
+              sets = db.execute("SELECT COUNT(*) FROM sets").fetchone()[0]
+          integrity = db.execute("PRAGMA integrity_check").fetchone()
+          if missing or cards <= 0 or sets <= 0 or not integrity or str(integrity[0]).lower() != "ok":
+              raise SystemExit(f"starter catalog invalid: missing={sorted(missing)} cards={cards} sets={sets} integrity={integrity}")
+          print(f"starter catalog OK: {sets} sets, {cards} cards")
+          PY
           fi
 
       - name: Verify Room schema export is committed and up to date
@@ -140,7 +188,12 @@ jobs:
       # Pokémon name sync. They were previously not executed by any workflow.
       # The runner action enables KVM itself and boots the emulator with a headless
       # profile; disable-animations keeps the boot inside the timeout.
+      # Emulator boots/infrastructure flakes are the only tolerated failure mode:
+      # one automatic retry, then the gate step fails the job. A persistent failure
+      # (real test regression) must go red — failures used to be swallowed entirely
+      # via continue-on-error on the single step.
       - name: Run instrumented tests on Android emulator
+        id: instrumented
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -157,6 +210,30 @@ jobs:
           # Wrapper statt Inline-Aufruf: die Action nutzt /usr/bin/sh (kein PIPESTATUS) und
           # ein reiner Misserfolg bliebe ohne lesbare Ursache (Log-Download ist gesperrt).
           script: bash scripts/run-instrumented-tests.sh
+
+      - name: Retry instrumented tests once (emulator flake tolerance)
+        id: instrumented-retry
+        if: steps.instrumented.outcome == 'failure'
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          cores: 2
+          ram-size: 4096M
+          heap-size: 512M
+          disk-size: 4096M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -memory 4096
+          script: bash scripts/run-instrumented-tests.sh
+
+      - name: Fail job if instrumented tests failed on both attempts
+        if: steps.instrumented.outcome == 'failure' && steps.instrumented-retry.outcome == 'failure'
+        run: |
+          echo '::error::Instrumented tests failed on the initial run and on the retry — treating as a real failure.'
+          exit 1
 
       - name: Verify R8 preserves Gson/Retrofit API model names
         run: ./scripts/verify-release-mapping.sh

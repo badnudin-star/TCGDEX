@@ -160,6 +160,62 @@ object PriceAlertManager {
         )
     }
 
+    private const val TARGET_REACHED_NOTIFICATION_ID = 2003
+
+    /**
+     * "Zielpreis erreicht" for wishlist cards dropped to their target price. The crossing
+     * detection in [findNewlyReachedTargets] already suppresses repeats; this only posts.
+     * Returns true when a notification was really shown.
+     */
+    fun sendTargetReachedNotification(
+        context: Context,
+        reached: List<TargetReached>,
+        cardNames: Map<String, String>
+    ): Boolean {
+        if (reached.isEmpty() || !notificationsAllowed(context)) return false
+
+        createNotificationChannel(context)
+
+        val entries = reached.map { hit ->
+            context.getString(
+                R.string.target_alert_entry,
+                cardNames[hit.cardId] ?: hit.cardId,
+                PriceFormatter.formatPriceShort(context, hit.currentPrice),
+                PriceFormatter.formatPriceShort(context, hit.targetPrice)
+            )
+        }
+        val visibleEntries = entries.take(3).joinToString(", ")
+        val text = if (entries.size > 3) {
+            context.getString(R.string.price_alert_more, visibleEntries, entries.size - 3)
+        } else {
+            visibleEntries
+        }
+
+        val contentIntent = buildContentIntent(context) ?: return false
+        val title = context.resources.getQuantityString(
+            R.plurals.target_alert_title,
+            reached.size,
+            reached.size
+        )
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(contentIntent)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return try {
+            manager.notify(TARGET_REACHED_NOTIFICATION_ID, builder.build())
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     fun checkAndNotifyPriceChange(
         context: Context,
         history: List<PriceHistoryEntity>,

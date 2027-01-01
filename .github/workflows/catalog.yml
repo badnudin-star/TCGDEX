@@ -44,15 +44,26 @@ jobs:
         # this stops a hung process from burning the full job timeout.
         timeout-minutes: 30
 
-      - name: Commit self-hosted set images
+      # Offline starter catalog (de/en subset) bundled into the APK: first launch works
+      # without a network instead of downloading the full ~18-language catalog. The
+      # asset was whitelist-committed in .gitignore and read by the app, but this
+      # pipeline never generated it, so shipped APKs silently lacked it.
+      - name: Build starter catalog asset for the APK
+        run: |
+          python tools/catalog-builder/make_start_catalog.py \
+            --source tools/catalog-builder/catalog.sqlite \
+            --output app/src/main/assets/start_catalog.sqlite
+          ls -lh app/src/main/assets/start_catalog.sqlite
+
+      - name: Commit set images and starter catalog
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add set-images
+          git add set-images app/src/main/assets/start_catalog.sqlite
           if git diff --cached --quiet; then
-            echo "No set image changes to commit"
+            echo "No set image or starter catalog changes to commit"
           else
-            git commit -m "Set images: refresh from catalog build (self-hosted via jsDelivr) [skip ci]"
+            git commit -m "Catalog assets: refresh set images + starter catalog [skip ci]"
             git push
           fi
 

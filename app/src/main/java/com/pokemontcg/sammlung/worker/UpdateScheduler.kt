@@ -45,6 +45,29 @@ object UpdateScheduler {
     }
 
     fun schedulePeriodicSync(context: Context, wifiOnly: Boolean) {
+        val request = buildPeriodicRequest(wifiOnly)
+        // KEEP, not UPDATE: this is called on every app start. UPDATE would rebuild the
+        // request (including a freshly computed initial delay) on each launch and could
+        // keep pushing the 03:00 run into the future. Constraint changes go through
+        // reschedulePeriodicSync() explicitly.
+        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            PERIODIC_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    /** Replaces the periodic request (used when the Wi-Fi-only constraint changes). */
+    fun reschedulePeriodicSync(context: Context, wifiOnly: Boolean) {
+        val request = buildPeriodicRequest(wifiOnly)
+        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            PERIODIC_WORK_NAME,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    }
+
+    private fun buildPeriodicRequest(wifiOnly: Boolean): androidx.work.PeriodicWorkRequest {
         val networkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(networkType)
@@ -52,17 +75,11 @@ object UpdateScheduler {
 
         val initialDelayMs = calculateInitialDelay()
 
-        val request = PeriodicWorkRequestBuilder<ResumableCatalogWorker>(24, TimeUnit.HOURS)
+        return PeriodicWorkRequestBuilder<ResumableCatalogWorker>(24, TimeUnit.HOURS)
             .addTag(ResumableCatalogWorker.SYNC_TAG)
             .addTag(PERIODIC_SYNC_TAG)
             .setConstraints(constraints)
             .setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
             .build()
-
-        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-            PERIODIC_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            request
-        )
     }
 }
